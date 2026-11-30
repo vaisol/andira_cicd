@@ -1,7 +1,7 @@
 # Terraform — Andira prod instance bootstrap
 
 Provisions the dedicated OCI production instance and its network, then runs
-`cloud-init.yaml` which installs the k3s cluster, Argo CD, Argo Rollouts and
+`remote-bootstrap.sh.tpl` (rendered as user-data) which installs the k3s cluster, Argo CD, Argo Rollouts and
 Sealed Secrets. Everything after that is GitOps (Argo CD reconciles this repo).
 
 ## Prerequisites (staging host)
@@ -30,7 +30,7 @@ cd terraform && terraform init && terraform plan && terraform apply
   egress allowlist 443/80/53/123 + ICMP (see `policies/egress-allowlist.md`
   for the in-cluster per-domain layer)
 - `VM.Standard.E3.Flex` (2 OCPU / 16 GB) Ubuntu 24.04 instance, 100 GB boot
-  volume, public IP, cloud-init bootstrap of the cluster controllers
+  volume, public IP, user-data bootstrap of the cluster controllers
 
 After apply, continue with `scripts/bootstrap-prod.sh` (fetch kubeconfig,
 register this GitHub repo in Argo CD, apply the root Application) and
@@ -43,3 +43,20 @@ The instance is disposable by design: all application state lives in git
 tears down the VCN and instance; re-applying rebuilds everything and Argo CD
 re-syncs the apps from `gitops/` (restore Postgres from backup — see
 `docs/rollback-runbook.md`).
+
+## Using an already-created instance
+
+If the instance exists (console/CLI-created), skip Terraform and run
+`scripts/bootstrap-existing.sh --ip <PUBLIC_IP>` — it renders
+`remote-bootstrap.sh.tpl` and runs it over SSH (same bootstrap as user-data).
+To adopt the instance into Terraform later:
+
+```bash
+terraform import oci_core_instance.andira_prod <instance_ocid>
+# also import the VCN/subnet/security list if they exist, or let Terraform
+# create the network and attach a new instance instead
+```
+
+Note: imported network resources must match `main.tf` (cidr 10.0.0.0/24,
+dns labels) or Terraform will want to replace them — review `terraform plan`
+before applying.

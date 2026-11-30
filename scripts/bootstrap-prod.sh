@@ -1,15 +1,18 @@
-# ───────────────────────────────────────────────────────────────────────
-# bootstrap-prod.sh — provisions the OCI prod instance and wires GitOps.
-# Run from the staging host. Phases:
-#   1. preflight    — verify terraform/tofu, kubectl, ssh
-#   2. terraform    — init/plan/apply (instance + cluster bootstrap)
-#   3. kubeconfig   — fetch /etc/rancher/k3s/k3s.yaml via SSH
-#   4. argocd       — wait for Argo CD, register this repo, apply root app
-# Env: GITHUB_TOKEN (repo read for Argo CD) required for phase 4.
-# Requires user approval for: terraform install on this host, OCI policies
-# for the instance principal.
-# ───────────────────────────────────────────────────────────────────────
 #!/usr/bin/env bash
+# ───────────────────────────────────────────────────────────────────────
+# bootstrap-prod.sh — provisions a NEW OCI prod instance (Terraform) and
+# wires GitOps. For an ALREADY-EXISTING instance use bootstrap-existing.sh.
+#
+# Phases: preflight → terraform apply (instance + cluster bootstrap via
+# user-data) → kubeconfig → Argo CD registration + root app.
+#
+# Env: GITHUB_TOKEN (fine-grained, contents:read on vaisol/andira_cicd)
+#      TF_VAR_tenancy_ocid, TF_VAR_ssh_public_key, TF_VAR_staging_cidr,
+#      TF_VAR_k3s_token (openssl rand -hex 24) unless set in terraform.tfvars
+#
+# NOTE: terraform apply creates cloud resources and the user-data script installs
+# cluster services on the new instance — run only with the owner's approval.
+# ───────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,9 +26,6 @@ usage() { cat <<'EOF'
 Usage: bootstrap-prod.sh [--plan-only] [--skip-apply]
   --plan-only    stop after terraform plan
   --skip-apply   instance already provisioned; continue from kubeconfig
-Env: GITHUB_TOKEN (fine-grained, contents:read on vaisol/andira_cicd)
-     TF_VAR_tenancy_ocid, TF_VAR_ssh_public_key, TF_VAR_staging_cidr,
-     TF_VAR_k3s_token (openssl rand -hex 24) unless set in terraform.tfvars
 EOF
 }
 
@@ -46,15 +46,15 @@ echo "[1/4] preflight"
 for bin in kubectl ssh; do
   command -v "$bin" >/dev/null || { echo "missing: $bin"; exit 1; }
 done
-TF_BIN=""
-for c in tofu terraform; do
-  if command -v "$c" >/dev/null; then TF_BIN="$c"; break; fi
-done
-if [ "$SKIP_APPLY" = false ] && [ -z "$TF_BIN" ]; then
-  echo "terraform/opentofu not found — install with the user's approval (apt: opentofu; https://opentofu.org/docs/intro/install/)"
-  exit 1
-fi
 if [ "$SKIP_APPLY" = false ]; then
+  TF_BIN=""
+  for c in tofu terraform; do
+    if command -v "$c" >/dev/null; then TF_BIN="$c"; break; fi
+  done
+  if [ -z "$TF_BIN" ]; then
+    echo "terraform/opentofu not found — install with the user's approval (https://opentofu.org/docs/intro/install/)"
+    exit 1
+  fi
   for v in TF_VAR_tenancy_ocid TF_VAR_ssh_public_key TF_VAR_staging_cidr; do
     if [ -z "${!v:-}" ]; then
       echo "missing env: $v (or set tenancy_ocid/ssh_public_key/staging_cidr in terraform.tfvars)"
@@ -76,60 +76,20 @@ if [ "$SKIP_APPLY" = false ]; then
   if [ "$PLAN_ONLY" = true ]; then echo "plan only — done"; exit 0; fi
   "$TF_BIN" apply /tmp/andira-prod.tfplan
   PUBLIC_IP=$("$TF_BIN" output -raw public_ip)
-  echo "PUBLIC_IP=$PUBLIC_IP" > "$SECRETS_DIR/prod-instance.env"
-  chmod 600 "$SECRETS_DIR/prod-instance.env"
   cd "$REPO_ROOT"
 else
   [ -f "$SECRETS_DIR/prod-instance.env" ] || { echo "missing .secrets/prod-instance.env (run once without --skip-apply)"; exit 1; }
   # shellcheck source=/dev/null
   . "$SECRETS_DIR/prod-instance.env"
 fi
+echo "PUBLIC_IP=$PUBLIC_IP" > "$SECRETS_DIR/prod-instance.env"
+chmod 600 "$SECRETS_DIR/prod-instance.env"
 
-# wait for ssh + bootstrap completion
-echo "waiting for cloud-init bootstrap (up to 15 min)…"
-for i in $(seq 1 90); do
-  if ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 ubuntu@"$PUBLIC_IP" \
-       'sudo test -f /root/argocd-initial-admin-password.txt' 2>/dev/null; then
-    echo "bootstrap complete (attempt $i)"; break
-  fi
-  [ "$i" = "90" ] && { echo "bootstrap timed out — check /var/log/andira-bootstrap.log on the instance"; exit 1; }
-  sleep 10
-done
+# ── 3-4. shared post-bootstrap phases ──────────────────────────────────
+# shellcheck source=lib/post-bootstrap.sh
+. "$REPO_ROOT/scripts/lib/post-bootstrap.sh"
 
-# ── 3. kubeconfig ──────────────────────────────────────────────────────
-echo "[3/4] kubeconfig"
-ssh ubuntu@"$PUBLIC_IP" "sudo sed 's/127.0.0.1/$PUBLIC_IP/' /etc/rancher/k3s/k3s.yaml" > "$KUBECONFIG"
-chmod 600 "$KUBECONFIG"
-export KUBECONFIG
-kubectl get nodes
-
-# ── 4. argocd ──────────────────────────────────────────────────────────
-echo "[4/4] argocd registration + root app"
-kubectl -n argocd rollout status deployment/argocd-server --timeout=120s
-if [ -z "${GITHUB_TOKEN:-}" ]; then
-  echo "GITHUB_TOKEN unset — create the Argo CD repo credential manually (see docs/deployment-guide.md) and apply:"
-  echo "  kubectl apply -f gitops/bootstrap/root-app.yaml"
-  exit 0
-fi
-kubectl -n argocd create secret generic andira-repo-creds \
-  --from-literal=url=https://github.com/vaisol/andira_cicd \
-  --from-literal=username=x-access-token \
-  --from-literal=password="$GITHUB_TOKEN" \
-  --from-literal=type=git \
-  --dry-run=client -o yaml | kubectl -n argocd apply -f -
-kubectl -n argocd label secret andira-repo-creds argocd.argoproj.io/secret-type=repository --overwrite
-kubectl apply -f "$REPO_ROOT/gitops/bootstrap/root-app.yaml"
-kubectl -n argocd get application root
-
-cat <<EOF
-
-✔ Bootstrap complete. Next steps:
-  1. Argo CD UI password: ssh ubuntu@$PUBLIC_IP 'sudo cat /root/argocd-initial-admin-password.txt'
-  2. ./scripts/seal-secrets.sh           (encrypt prod secrets)
-  3. Cloudflare Tunnel: create a remote-managed tunnel with token -> .secrets/prod.env
-     CLOUDFLARED_TOKEN, then re-run seal script; set CF ingress:
-       *.DOMAIN -> http://traefik.kube-system.svc.cluster.local:80
-  4. Install templates/oca-wl-build-production.yml in oca_wl + push `production`
-     (first release populates the pinned digests)
-  5. Complete docs/production-readiness-checklist.md before cutover
-EOF
+wait_bootstrap_done "$PUBLIC_IP"
+fetch_kubeconfig "$PUBLIC_IP" ubuntu "$KUBECONFIG"
+register_argocd "$REPO_ROOT" "$KUBECONFIG"
+print_next_steps "$PUBLIC_IP"

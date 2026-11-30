@@ -7,7 +7,7 @@
 # Output: gitops/apps/oca-wl/sealed-secret.yaml
 #         gitops/addons/sealed-token.yaml
 #
-# Requires: kubeseal >= 0.41 (installed on the prod instance by cloud-init;
+# Requires: kubeseal >= 0.41 (installed on the prod instance by the bootstrap script;
 #           copy it to this host or install with the user's approval) and
 #           KUBECONFIG pointing at the prod cluster (.secrets/kubeconfig-prod.yaml).
 # ───────────────────────────────────────────────────────────────────────

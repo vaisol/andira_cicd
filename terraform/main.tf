@@ -204,8 +204,9 @@ resource "oci_core_instance" "andira_prod" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
-      k3s_token = var.k3s_token
-    }))
+    user_data = base64encode(replace(
+      file("${path.module}/remote-bootstrap.sh.tpl"),
+      "__K3S_TOKEN__", var.k3s_token
+    ))
   }
 }

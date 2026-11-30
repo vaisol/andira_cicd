@@ -75,7 +75,7 @@
    tenancy, SSH key, `staging_cidr` (this host's public IP /32), `k3s_token`,
    `domain_name`.
 4. `GITHUB_TOKEN=… ./scripts/bootstrap-prod.sh`:
-   terraform apply → cloud-init installs k3s/Argo CD/Argo Rollouts/Sealed
+   terraform apply → user-data script installs k3s/Argo CD/Argo Rollouts/Sealed
    Secrets → fetch kubeconfig → register repo → apply root Application.
 5. `./scripts/seal-secrets.sh` — fills `.secrets/prod.env`
    (template: `scripts/prod-env.example`) → writes `sealed-secret.yaml` +
@@ -87,6 +87,28 @@
    register the self-hosted runner with labels `[self-hosted, linux, andira]`.
 8. First push to `production` populates the pinned digests; Argo CD rolls out
    the initial revision.
+
+### Bootstrap on an ALREADY-EXISTING instance
+
+If the prod instance was created outside Terraform (console/CLI), use
+`scripts/bootstrap-existing.sh` instead of steps 3–4 above:
+
+```bash
+GITHUB_TOKEN=… ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP> \
+    --ssh-key ~/.ssh/REDACTED --user ubuntu
+```
+
+Requirements on that instance: Ubuntu 22.04/24.04, passwordless sudo for the
+SSH user, egress 443/80/53/123, no pre-existing k3s/docker stack, ≥ 2 vCPU /
+8 GB. The script renders `terraform/remote-bootstrap.sh.tpl` (same single
+source of truth as the Terraform user-data path), uploads and runs it over
+SSH, then continues with the shared kubeconfig + Argo CD registration phases.
+It records the IP in `.secrets/prod-instance.env` and fetches
+`.secrets/kubeconfig-prod.yaml` — the same artifacts the Terraform path
+produces. Running it installs cluster services on that instance (owner
+approval required). To bring the instance under Terraform later:
+`terraform import oci_core_instance.andira_prod <ocid>` (see
+`terraform/README.md`).
 
 **PROD_DOMAIN edit points (3):** `terraform/terraform.tfvars → domain_name`,
 `gitops/apps/oca-wl/release-metadata.yaml → hostname`,

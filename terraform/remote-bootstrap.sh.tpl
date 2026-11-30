@@ -1,0 +1,80 @@
+#!/bin/bash
+# ───────────────────────────────────────────────────────────────────────
+# Andira prod bootstrap — single source of truth for BOTH paths:
+#   • new instance:  rendered by Terraform as user-data (__K3S_TOKEN__
+#     substituted by terraform/main.tf)
+#   • existing instance: rendered by scripts/bootstrap-existing.sh and run
+#     over SSH with sudo.
+# Idempotent re-run safe: k3s/argocd/rollouts/sealed-secrets installs are
+# pinned and kubectl apply is idempotent. Full log:
+#   /var/log/andira-bootstrap.log  (new instance, user-data path)
+#   /tmp/andira-bootstrap.log      (existing-instance path)
+# ───────────────────────────────────────────────────────────────────────
+set -eu
+
+LOG=/tmp/andira-bootstrap.log
+exec > >(tee -a "$LOG") 2>&1
+
+echo "[bootstrap] start $(date -u +%FT%TZ)"
+
+# ── base packages + sysctl ─────────────────────────────────────────────
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q curl ca-certificates gnupg jq
+
+cat > /etc/sysctl.d/99-andira.conf <<'EOF'
+vm.max_map_count=262144
+EOF
+sysctl --system >/dev/null || true
+
+# ── k3s (single node; servicelb disabled — cloudflared reaches Traefik
+#    via its ClusterIP, no node ports are exposed) ──────────────────────
+if [ ! -x /usr/local/bin/k3s ]; then
+  echo "[bootstrap] installing k3s v1.37.2+k3s1"
+  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 sh -s - server \
+    --disable servicelb \
+    --write-kubeconfig-mode 0644 \
+    --kubelet-arg seccomp-default=true \
+    --token "__K3S_TOKEN__"
+fi
+ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
+
+# ── wait for the cluster API ───────────────────────────────────────────
+for i in $(seq 1 60); do
+  if kubectl get --raw=/healthz >/dev/null 2>&1; then break; fi
+  sleep 5
+done
+kubectl get --raw=/healthz
+kubectl get nodes
+
+# ── kubeseal (for encrypting secrets on the staging host) ──────────────
+if [ ! -x /usr/local/bin/kubeseal ]; then
+  cd /tmp
+  curl -sfLO https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/kubeseal-0.41.2-linux-amd64.tar.gz
+  tar xzf kubeseal-0.41.2-linux-amd64.tar.gz kubeseal
+  install -m 0755 kubeseal /usr/local/bin/kubeseal
+  rm -f kubeseal kubeseal-0.41.2-linux-amd64.tar.gz
+fi
+
+# ── Argo CD (v3.6.3, namespace install) ────────────────────────────────
+kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
+kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
+kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+
+# ── Argo Rollouts controller (v1.10.2) ─────────────────────────────────
+kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -n argo-rollouts -f https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.10.2/manifests/install.yaml
+kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
+
+# ── Sealed Secrets controller (v0.41.2) ────────────────────────────────
+kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/controller.yaml
+kubectl -n kube-system rollout status deployment/sealed-secrets-controller --timeout=120s
+
+# ── record the Argo CD initial admin password for the operator ─────────
+kubectl -n argocd get secret argocd-initial-admin-secret \
+  -o jsonpath='{.data.password}' | base64 -d > /root/argocd-initial-admin-password.txt
+chmod 600 /root/argocd-initial-admin-password.txt
+
+echo "[bootstrap] DONE — Argo CD admin password saved to /root/argocd-initial-admin-password.txt"
+kubectl get pods -A

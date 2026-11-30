@@ -23,14 +23,14 @@ k3s + Argo CD + Argo Rollouts.
 
 | Path | Purpose |
 |---|---|
-| `terraform/` | Provisions the OCI prod instance (VCN, security lists, Ubuntu 24.04 + cloud-init bootstrap of k3s/Argo CD/Argo Rollouts/Sealed Secrets) |
+| `terraform/` | Provisions the OCI prod instance (VCN, security lists, Ubuntu 24.04 + user-data bootstrap script (remote-bootstrap.sh.tpl) installing k3s/Argo CD/Argo Rollouts/Sealed Secrets) |
 | `gitops/bootstrap/` | Root Argo CD Application (applied once by `scripts/bootstrap-prod.sh`) |
 | `gitops/apps-of-apps/` | Child Applications: `addons`, `oca-wl` |
 | `gitops/addons/` | cloudflared (Cloudflare Tunnel) manifests |
 | `gitops/apps/oca-wl/` | The Blue-Green app: Rollout, services, ingress, Postgres, migration hook, analysis gates, sealed secrets |
 | `policies/` | Sandboxing (bubblewrap/Chromium/Flatpak), LLM guardrails, egress allowlists + example profiles |
 | `templates/` | CI workflow + Nixpacks/nginx build templates to install in the oca_wl repo |
-| `scripts/` | `bootstrap-prod.sh`, `seal-secrets.sh`, `rollback.sh` |
+| `scripts/` | `bootstrap-prod.sh` (new instance), `bootstrap-existing.sh` (existing instance), `seal-secrets.sh`, `rollback.sh` |
 | `docs/` | Deployment guide, rollback runbook, production readiness checklist, test-coverage & gap analysis |
 
 ## Quick start
