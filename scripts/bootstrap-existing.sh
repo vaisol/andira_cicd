@@ -4,11 +4,14 @@
 # Andira prod cluster (skip Terraform instance creation).
 #
 # Requirements on the instance:
-#   • Ubuntu 22.04/24.04, SSH reachable from this host (public IP or via
-#     bastion/tunnel), passwordless sudo for the SSH user
+#   • Ubuntu 22.04/24.04, SSH reachable from this host (port 22 only),
+#     passwordless sudo for the SSH user
 #   • security list egress: 443/80/53/123 (OCIR/GitHub/apt/Cloudflare)
 #   • dedicated node: no existing k3s/docker stack (k3s will bind the node)
 #   • >= 2 vCPU / 8GB RAM / 60GB disk recommended
+#
+# Cluster access afterwards is SSH-tunnel only (scripts/kube-tunnel.sh) —
+# the kube API (6443) never needs an inbound rule.
 #
 # Usage:
 #   ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP> \
@@ -24,7 +27,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SECRETS_DIR="$REPO_ROOT/.secrets"
 KUBECONFIG="$SECRETS_DIR/kubeconfig-prod.yaml"
 TPL="$REPO_ROOT/terraform/remote-bootstrap.sh.tpl"
-SSH_USER=ubuntu
+SSH_USER="${SSH_USER:-ubuntu}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/REDACTED}"
 IP=""
 TOKEN=""
@@ -49,12 +52,10 @@ done
 [ -f "$SSH_KEY" ] || { echo "ssh key not found: $SSH_KEY"; exit 1; }
 [ -f "$TPL" ] || { echo "missing $TPL"; exit 1; }
 [ -z "$TOKEN" ] && TOKEN="$(openssl rand -hex 24)"
-
-SSH="ssh -i $SSH_KEY -o StrictHostKeyChecking=accept-new"
-SCP="scp -i $SSH_KEY -o StrictHostKeyChecking=accept-new"
+export SSH_USER SSH_KEY
 
 echo "[existing] verifying SSH + sudo on $IP as $SSH_USER…"
-$SSH "$SSH_USER@$IP" "sudo -n true" || {
+ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "$SSH_USER@$IP" "sudo -n true" || {
   echo "SSH/sudo check failed — adjust --ssh-key/--user or enable passwordless sudo"
   exit 1
 }
@@ -63,9 +64,9 @@ echo "[existing] rendering bootstrap script (k3s token generated)"
 sed "s/__K3S_TOKEN__/$TOKEN/" "$TPL" > /tmp/andira-bootstrap.sh
 chmod 700 /tmp/andira-bootstrap.sh
 
-echo "[existing] uploading + running remote bootstrap (this installs k3s/Argo CD/…)…"
-$SCP /tmp/andira-bootstrap.sh "$SSH_USER@$IP:/tmp/andira-bootstrap.sh"
-$SSH "$SSH_USER@$IP" "sudo sh /tmp/andira-bootstrap.sh"
+echo "[existing] uploading + running remote bootstrap (installs k3s/Argo CD/…)…"
+scp -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new /tmp/andira-bootstrap.sh "$SSH_USER@$IP:/tmp/andira-bootstrap.sh"
+ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$SSH_USER@$IP" "sudo sh /tmp/andira-bootstrap.sh"
 rm -f /tmp/andira-bootstrap.sh
 
 # ── shared post-bootstrap phases ───────────────────────────────────────
@@ -79,6 +80,7 @@ chmod 600 "$SECRETS_DIR/prod-instance.env"
 
 wait_bootstrap_done "$IP" "$SSH_USER"
 fetch_kubeconfig "$IP" "$SSH_USER" "$KUBECONFIG"
+start_kube_tunnel "$IP" "$SSH_USER"
 register_argocd "$REPO_ROOT" "$KUBECONFIG"
 print_next_steps "$IP"
 

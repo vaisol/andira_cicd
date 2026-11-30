@@ -9,6 +9,8 @@
 #   ./scripts/rollback.sh                # instant rollout undo (safe path)
 #   ./scripts/rollback.sh --full         # undo + git revert instructions
 #   ./scripts/rollback.sh --db-restore   # print the DB restore procedure
+# Requires the SSH kube tunnel (scripts/kube-tunnel.sh up) — the kubeconfig
+# points at https://127.0.0.1:6443.
 # ───────────────────────────────────────────────────────────────────────
 set -euo pipefail
 

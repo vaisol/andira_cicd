@@ -23,16 +23,21 @@ PLAN_ONLY=false
 SKIP_APPLY=false
 
 usage() { cat <<'EOF'
-Usage: bootstrap-prod.sh [--plan-only] [--skip-apply]
+Usage: bootstrap-prod.sh [--plan-only] [--skip-apply] [--ssh-key PATH] [--user NAME]
   --plan-only    stop after terraform plan
   --skip-apply   instance already provisioned; continue from kubeconfig
 EOF
 }
 
+SSH_USER="${SSH_USER:-ubuntu}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/REDACTED}"
+
 for arg in "$@"; do
   case "$arg" in
     --plan-only) PLAN_ONLY=true ;;
     --skip-apply) SKIP_APPLY=true ;;
+    --ssh-key) SSH_KEY="$2"; shift 2 ;;
+    --user) SSH_USER="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown arg: $arg"; usage; exit 2 ;;
   esac
@@ -87,9 +92,11 @@ chmod 600 "$SECRETS_DIR/prod-instance.env"
 
 # ── 3-4. shared post-bootstrap phases ──────────────────────────────────
 # shellcheck source=lib/post-bootstrap.sh
+export SSH_USER SSH_KEY
 . "$REPO_ROOT/scripts/lib/post-bootstrap.sh"
 
-wait_bootstrap_done "$PUBLIC_IP"
-fetch_kubeconfig "$PUBLIC_IP" ubuntu "$KUBECONFIG"
+wait_bootstrap_done "$PUBLIC_IP" "$SSH_USER"
+fetch_kubeconfig "$PUBLIC_IP" "$SSH_USER" "$KUBECONFIG"
+start_kube_tunnel "$PUBLIC_IP" "$SSH_USER"
 register_argocd "$REPO_ROOT" "$KUBECONFIG"
 print_next_steps "$PUBLIC_IP"

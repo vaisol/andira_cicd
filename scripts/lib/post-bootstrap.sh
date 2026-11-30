@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # post-bootstrap.sh — shared phases after the remote bootstrap completes
-# (used by both bootstrap-prod.sh and bootstrap-existing.sh).
-# Expected inputs: PUBLIC_IP, SSH_USER, KUBECONFIG path, GITHUB_TOKEN (optional).
+# (used by bootstrap-prod.sh, bootstrap-existing.sh).
+# Cluster access is SSH-tunnel only: kubeconfig points at
+# https://127.0.0.1:6443 and an `ssh -L` forward provides it — the kube API
+# never needs to be reachable from outside.
+# Expected inputs: PUBLIC_IP, SSH_USER, SSH_KEY, KUBECONFIG path, GITHUB_TOKEN.
+
+ssh_cmd() {
+  ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "$@"
+}
 
 wait_bootstrap_done() {
   local ip="$1" user="${2:-ubuntu}"
   echo "waiting for remote bootstrap completion (up to 15 min)…"
   for i in $(seq 1 90); do
-    if ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "$user@$ip" \
-         'sudo test -f /root/argocd-initial-admin-password.txt' 2>/dev/null; then
+    if ssh_cmd "$user@$ip" 'sudo test -f /root/argocd-initial-admin-password.txt' 2>/dev/null; then
       echo "bootstrap complete (attempt $i)"
       return 0
     fi
@@ -19,9 +25,19 @@ wait_bootstrap_done() {
 
 fetch_kubeconfig() {
   local ip="$1" user="${2:-ubuntu}" kubeconfig="$3"
-  ssh "$user@$ip" "sudo sed 's/127.0.0.1/$ip/' /etc/rancher/k3s/k3s.yaml" > "$kubeconfig"
+  ssh_cmd "$user@$ip" "sudo sed 's/127.0.0.1/127.0.0.1/' /etc/rancher/k3s/k3s.yaml" > "$kubeconfig"
+  # keep server=https://127.0.0.1:6443 — access goes through the SSH tunnel
   chmod 600 "$kubeconfig"
   export KUBECONFIG="$kubeconfig"
+}
+
+start_kube_tunnel() {
+  local ip="$1" user="${2:-ubuntu}"
+  if ! pgrep -f "ssh .* -L 6443:127.0.0.1:6443 $user@$ip" >/dev/null 2>&1; then
+    echo "starting SSH tunnel for kube API (6443)…"
+    ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -fN -L 6443:127.0.0.1:6443 "$user@$ip"
+    sleep 2
+  fi
   kubectl get nodes
 }
 
@@ -50,8 +66,11 @@ print_next_steps() {
   cat <<EOF
 
 ✔ Bootstrap complete. Next steps:
-  1. Argo CD UI password: ssh ubuntu@$ip 'sudo cat /root/argocd-initial-admin-password.txt'
-  2. ./scripts/seal-secrets.sh           (encrypt prod secrets)
+  1. Argo CD UI (via SSH tunnel):
+       ./scripts/kube-tunnel.sh up
+       kubectl -n argocd port-forward svc/argocd-server -n argocd 8080:443
+     password: ssh ubuntu@$ip 'sudo cat /root/argocd-initial-admin-password.txt'
+  2. ./scripts/seal-secrets.sh           (encrypt prod secrets; needs the tunnel)
   3. Cloudflare Tunnel: create a remote-managed tunnel with token -> .secrets/prod.env
      CLOUDFLARED_TOKEN, then re-run seal script; set CF ingress:
        *.DOMAIN -> http://traefik.kube-system.svc.cluster.local:80
