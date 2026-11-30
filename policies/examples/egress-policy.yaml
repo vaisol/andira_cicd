@@ -1,0 +1,37 @@
+# Egress allowlist — in-cluster proxy policy (versioned; bump the version
+# when this file changes and the release pipeline will require releases to
+# carry guardrail_policy_version >= the new minimum).
+apiVersion: andira.io/v1
+kind: EgressAllowlist
+metadata:
+  name: platform-egress
+spec:
+  default: deny
+  rules:
+    # ── oca_wl app endpoints ──────────────────────────────────────────
+    - name: oauth-google
+      hosts: ["oauth2.googleapis.com", "accounts.google.com", "www.googleapis.com"]
+    - name: oauth-instagram
+      hosts: ["api.instagram.com", "graph.instagram.com", "graph.facebook.com"]
+    - name: viacep
+      hosts: ["viacep.com.br"]
+    - name: stripe
+      hosts: ["api.stripe.com", "connect.stripe.com", "js.stripe.com"]
+    - name: hcaptcha
+      hosts: ["hcaptcha.com", "*.hcaptcha.com"]
+    - name: pix-gateway
+      hosts: ["<pix-provider-host>"]          # pin the real provider
+    - name: smtp-relay
+      hosts: ["<smtp-relay-host>"]
+      ports: [587, 465]
+
+    # ── model / tool endpoints (activate when the AI runtime ships) ────
+    - name: litellm-gateway
+      hosts: ["litellm.gateway.svc.cluster.local"]     # in-cluster only
+    - name: model-providers
+      hosts: ["api.openai.com", "api.anthropic.com"]   # pinned providers only
+      tenants: ["retention-allowed"]                   # zero-retention tenants excluded
+
+    # ── sandbox / browser tasks: default deny; offline-first ──────────
+    - name: browser-inspection
+      hosts: []                                        # nothing; use --host-resolver-rules deny

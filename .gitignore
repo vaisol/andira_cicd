@@ -1,0 +1,28 @@
+# ── secrets & machine-local state ──────────────────────────────────────
+.env
+.env.*
+!.env.example
+.secrets/
+*.tfvars
+!terraform.tfvars.example
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.*.log
+terraform.rc
+
+# ── local superpowers docs (per global AGENTS.md: not committed) ──────
+docs/superpowers/
+
+# ── keys / certs / runtime data ────────────────────────────────────────
+*.key
+*.pem
+*.crt
+ssl/
+data/
+backups/
+kubeconfig*.yaml
+
+# ── misc ───────────────────────────────────────────────────────────────
+.DS_Store
+*.swp

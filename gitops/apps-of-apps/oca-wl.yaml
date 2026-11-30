@@ -1,0 +1,29 @@
+# oca-wl Application — the Blue-Green workload (Rollout + Postgres + gates).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: oca-wl
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/vaisol/andira_cicd
+    path: gitops/apps/oca-wl
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: oca-wl
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+  ignoreDifferences:
+    # Sealed Secrets re-encrypt periodically and write status; never drift-fight them.
+    - group: bitnami.com
+      kind: SealedSecret
+      jsonPointers:
+        - /status

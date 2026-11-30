@@ -1,0 +1,19 @@
+# Persistent volumes.
+# postgres-data comes from the StatefulSet volumeClaimTemplates (postgres.yaml)
+# and is not managed by Argo CD. oca-wl-data holds branding + private signed
+# PDFs (/data) shared by both containers of the rollout pod — Prune=false so
+# GitOps pruning can never delete it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: oca-wl-data
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

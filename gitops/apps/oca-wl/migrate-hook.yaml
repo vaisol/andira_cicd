@@ -1,0 +1,104 @@
+# Migration hook — runs on EVERY sync as a Sync-phase hook, wave 1:
+# after Postgres (wave 0) but before the Rollout (wave 2). Mirrors the
+# canonical on-prem ordering: 01-init-db.sql → 02-seed-tenants.sh →
+# 03-create-app-role.sh. All three are idempotent by design; a failing
+# migration fails the sync and the Rollout is never touched, so Blue keeps
+# serving.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: oca-wl-migrate
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: HookSucceeded
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: postgres:16.15-alpine
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              echo "[migrate] waiting for postgres..."
+              for i in $(seq 1 60); do
+                if pg_isready -h postgres -p 5432 -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
+                  echo "[migrate] postgres ready (attempt $i)"
+                  break
+                fi
+                [ "$i" = "60" ] && { echo "[migrate] postgres never became ready"; exit 1; }
+                sleep 5
+              done
+              export PGHOST=postgres PGPORT=5432 PGUSER="$DB_USER" PGPASSWORD="$DB_PASSWORD"
+              export POSTGRES_USER="$DB_USER" POSTGRES_DB="$DB_NAME"
+              echo "[migrate] 01-init-db.sql"
+              psql -v ON_ERROR_STOP=1 -f /sql/01-init-db.sql
+              echo "[migrate] 02-seed-tenants.sh"
+              sh /sql/02-seed-tenants.sh
+              echo "[migrate] 03-create-app-role.sh"
+              sh /sql/03-create-app-role.sh
+              echo "[migrate] DONE"
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: DB_PASSWORD
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: DB_NAME
+            - name: APP_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: APP_DB_USER
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: APP_DB_PASSWORD
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: ADMIN_PASSWORD
+            - name: TENANT_SLUGS
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: TENANT_SLUGS
+            - name: DEFAULT_TENANT_SLUG
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: DEFAULT_TENANT_SLUG
+          volumeMounts:
+            - name: migrations
+              mountPath: /sql
+              readOnly: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: migrations
+          configMap:
+            name: oca-wl-migrations

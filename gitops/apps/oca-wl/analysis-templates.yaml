@@ -1,0 +1,141 @@
+# Promotion gates — Argo Rollouts AnalysisTemplates, run BEFORE traffic
+# cutover (prePromotionAnalysis) and after (postPromotionAnalysis).
+# A failing pre-promotion gate aborts the rollout: Blue never stops serving.
+#
+# Gate 1 — smoke-tests:   HTTP checks against the preview/active service.
+# Gate 2 — image-scan:    Trivy CRITICAL/HIGH vulnerability scan of the image
+#                         named in oca-wl-release-metadata (fails closed).
+# Gate 3 — release-policy: policy-based release blocking (approved flag,
+#                         minimum guardrail/sandbox policy versions).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: smoke-tests
+  namespace: oca-wl
+spec:
+  metrics:
+    - name: smoke-tests
+      provider:
+        job:
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: smoke
+                    image: curlimages/curl:8.14.1
+                    env:
+                      - name: HOST
+                        valueFrom:
+                          configMapKeyRef:
+                            name: oca-wl-release-metadata
+                            key: hostname
+                    command: [sh, -c]
+                    args:
+                      - |
+                        set -e
+                        base="http://{{args.service-name}}"
+                        expect() {
+                          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $HOST" "$base$1")
+                          if [ "$code" != "$2" ]; then
+                            echo "FAIL $1 expected $2 got $code" >&2
+                            exit 1
+                          fi
+                          echo "ok $1 -> $code"
+                        }
+                        expect /nginx-health 200
+                        expect /health 200
+                        expect /api/status 200
+                        # private files must never be served by the edge
+                        expect /clients/anything/private.pdf 404
+                        echo "SMOKE PASS"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: image-scan
+  namespace: oca-wl
+spec:
+  metrics:
+    - name: image-scan
+      provider:
+        job:
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: trivy
+                    image: aquasec/trivy:0.76.2
+                    command: [sh, -c]
+                    args:
+                      - |
+                        trivy image --scanners vuln --severity CRITICAL,HIGH \
+                          --ignore-unfixed --exit-code 1 --no-progress --quiet "$IMAGE"
+                    env:
+                      - name: IMAGE
+                        valueFrom:
+                          configMapKeyRef:
+                            name: oca-wl-release-metadata
+                            key: image
+                    volumeMounts:
+                      - name: docker-config
+                        mountPath: /root/.docker
+                        readOnly: true
+                volumes:
+                  - name: docker-config
+                    secret:
+                      secretName: oca-wl-registry-pull
+                      items:
+                        - key: .dockerconfigjson
+                          path: config.json
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: release-policy
+  namespace: oca-wl
+spec:
+  metrics:
+    - name: release-policy
+      provider:
+        job:
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: policy
+                    image: alpine:3.20
+                    command: [sh, -c]
+                    args:
+                      - |
+                        set -e
+                        m=/meta/release-metadata.yaml
+                        image=$(awk '/^image:/{print $2}' "$m")
+                        sha=$(awk '/^build_sha:/{print $2}' "$m")
+                        approved=$(awk '/^release_approved:/{print $2}' "$m")
+                        gv=$(awk '/^guardrail_policy_version:/{print $2}' "$m")
+                        mgv=$(awk '/^min_guardrail_policy_version:/{print $2}' "$m")
+                        sv=$(awk '/^sandbox_profile_version:/{print $2}' "$m")
+                        msv=$(awk '/^min_sandbox_profile_version:/{print $2}' "$m")
+                        echo "image=$image sha=$sha approved=$approved guardrail=$gv(min $mgv) sandbox=$sv(min $msv)"
+                        [ "$sha" != "0000000000000000000000000000000000000000" ] || { echo "FAIL: build_sha unset"; exit 1; }
+                        [ "$approved" = "true" ] || { echo "FAIL: release not approved (branch protection review is the human gate)"; exit 1; }
+                        [ "$gv" -ge "$mgv" ] || { echo "FAIL: guardrail policy below minimum"; exit 1; }
+                        [ "$sv" -ge "$msv" ] || { echo "FAIL: sandbox profile below minimum"; exit 1; }
+                        case "$image" in
+                          sha256:[0-9a-f]*)
+                            [ "$(printf '%s' "$image" | wc -c)" = "71" ] || { echo "FAIL: malformed digest"; exit 1; } ;;
+                          *)
+                            echo "FAIL: image digest missing"; exit 1 ;;
+                        esac
+                        echo "RELEASE POLICY PASS"
+                    volumeMounts:
+                      - name: meta
+                        mountPath: /meta
+                        readOnly: true
+                volumes:
+                  - name: meta
+                    configMap:
+                      name: oca-wl-release-metadata

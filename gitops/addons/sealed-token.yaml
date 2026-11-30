@@ -1,0 +1,18 @@
+# PLACEHOLDER — replace with the output of scripts/seal-secrets.sh.
+# The script encrypts the Cloudflare Tunnel token against the prod cluster's
+# Sealed Secrets cert and overwrites this file:
+#   kubeseal --format yaml --controller-namespace kube-system \
+#     --controller-name sealed-secrets-controller < secret.yaml
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: cloudflared-token
+  namespace: addons
+spec:
+  encryptedData:
+    token: ""
+  template:
+    metadata:
+      name: cloudflared-token
+      namespace: addons
+    type: Opaque
