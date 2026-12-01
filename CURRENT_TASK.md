@@ -23,14 +23,13 @@
 - [x] Branch protection on `production`: ATTEMPTED — **paywalled on GitHub Free** (private repo,
       needs Pro/Team). Active enforcement instead: release job `needs:` the full matrix
       (test-server/test-client/migration-idempotency/secret-scan) + PR review as process control
-- [ ] Register the containerized runner: get token (GitHub → oca_wl → Settings → Actions → Runners → New) then:
-      `RUNNER_TOKEN=<token> ./scripts/setup-runner.sh` — approval: user
-      (NATIVE runner is the chosen path instead — see setup guide note; keep this as fallback)
-- [ ] Branch protection + environment: `GH_TOKEN=<repo-admin PAT> ./scripts/setup-github-protection.sh`
-      (console fallback documented in the script header) — approval: user
-- [ ] GitHub secrets:
-      - [ ] environment `production` (+ required reviewers): `DEPLOY_TOKEN`, `PROD_IP`
-      - [ ] repo secrets: `VITE_API_URL`, `VITE_BASE_DOMAIN`, `VITE_STRIPE_PUBLIC_KEY`, `TENANT_SLUGS`, `ADMIN_PASSWORD`
+- [ ] GitHub secrets (user adds in UI — values ready):
+      - [ ] environment `production`: `DEPLOY_TOKEN` (fine-grained PAT, 30d), `PROD_IP` (Phase B)
+      - [ ] repo secrets: `VITE_API_URL` = https://onlinecertifiedagreement.com/api ·
+            `VITE_BASE_DOMAIN` = onlinecertifiedagreement.com ·
+            `TENANT_SLUGS` = andira,ptacelerasesi ·
+            `ADMIN_PASSWORD` = prod value from `.secrets/prod.env` (must match sealed prod env) ·
+            `VITE_STRIPE_PUBLIC_KEY` = **placeholder OK for now** (Stripe not in prod yet — see note)
 - [ ] Push `andira_cicd` + oca_wl branches to GitHub — approval: user (external push)
 
 ## Phase B — production instance (light stack, Brazil)
@@ -84,6 +83,11 @@
 | SMTP/PIX/PQC values | provider credentials |
 
 ## Decisions locked (context)
+
+- **Stripe is NOT in use on prod yet** — `VITE_STRIPE_PUBLIC_KEY=pk_onprem_unconfigured` is an
+  acceptable placeholder for now. WHEN Stripe goes live: get the live public key from the
+  Stripe dashboard → update `.env.onprem` + GitHub repo secret → also add Stripe webhook
+  secret(s) to `.secrets/prod.env` + re-seal → rebuild the client bundle (baked at build time).
 
 - Prod = existing OCI instance in **Brazil** (`sa-saopaulo-1`); staging stays in AU
 - Registry = **self-hosted Zot** on prod (hostNetwork :5000, private-by-network, no credentials)
