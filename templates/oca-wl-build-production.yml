@@ -7,7 +7,7 @@
 #   1. Full test matrix (server unit + DB integration + client + lint +
 #      migration idempotency + secret scan) — release is BLOCKED on failure.
 #   2. Nixpacks deterministic build of the server image + client SPA into
-#      an nginx-unprivileged image; both exported as OCI tarballs (amd64).
+#      an nginx-unprivileged image; both exported as OCI tarballs (arm64).
 #   3. Trivy CRITICAL/HIGH gate on both tarballs (CI-side, complements the
 #      promotion-time image-scan AnalysisTemplate).
 #   4. crane pushes both images to the prod cluster's private Zot registry
@@ -167,9 +167,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Enable amd64 emulation (runner is arm64; prod images are amd64)
-        run: docker run --privileged --rm tonistiigi/binfmt --install amd64
-
       - name: Install Nixpacks (pinned v1.41.0, host-arch binary)
         run: |
           case "$(uname -m)" in
@@ -181,16 +178,16 @@ jobs:
           tar xzf /tmp/nixpacks.tar.gz -C /tmp
           sudo install -m 0755 /tmp/nixpacks /usr/local/bin/nixpacks
 
-      - name: Build server image (deterministic, Nixpacks, amd64 OCI tarball)
+      - name: Build server image (deterministic, Nixpacks, arm64 OCI tarball)
         run: |
           nixpacks build server --out /tmp/server-build
-          docker buildx build --platform linux/amd64 \
+          docker buildx build --platform linux/arm64 \
             --output type=oci,dest=/tmp/server.tar /tmp/server-build
 
-      - name: Build client SPA + nginx image (amd64 OCI tarball)
+      - name: Build client SPA + nginx image (arm64 OCI tarball)
         run: |
           (cd client && npm ci && npm run build)
-          docker buildx build --platform linux/amd64 \
+          docker buildx build --platform linux/arm64 \
             --output type=oci,dest=/tmp/nginx.tar -f Dockerfile.nginx client
 
       - name: Trivy gate (CI-side, tarball scan) — CRITICAL/HIGH blocks release
