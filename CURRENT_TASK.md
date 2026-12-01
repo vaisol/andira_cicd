@@ -34,12 +34,13 @@
 
 ## Phase B — production instance (light stack, Brazil)
 
-- [ ] User provides: prod public IP, region, Ubuntu version
-- [ ] Add this host's `~/.ssh/REDACTED.pub` to the instance (console → instance → Edit → SSH keys)
-- [ ] Verify: `ssh -i ~/.ssh/REDACTED ubuntu@<IP> "sudo -n true"`
-- [ ] Confirm security list: egress 443/80/53/123 · ingress SSH 22 only (staging IP)
+- [x] Prod details: IP `147.15.111.112`, Ubuntu 24.04.5 LTS, **aarch64** (2 vCPU / 11 GiB / 191G free)
+- [x] SSH key `~/.ssh/REDACTED` on the instance + verified (sudo NOPASSWD OK, DNS OK)
+- [ ] Security list egress: **TCP 443/80 currently BLOCKED** (curl 000) — user must add; ingress 22 already OK
+- [ ] Create `GITHUB_TOKEN` PAT (fine-grained, Contents **read-only** on vaisol/andira_cicd)
+      — Argo CD repo credential on the cluster (bootstrap uses it in post-bootstrap.sh)
 - [ ] Bootstrap (installs k3s, Argo CD core, Rollouts, Sealed Secrets, Zot mirror config):
-      `GITHUB_TOKEN=<contents:read PAT> ./scripts/bootstrap-existing.sh --ip <IP>` — approval: user
+      `GITHUB_TOKEN=<PAT> ./scripts/bootstrap-existing.sh --ip 147.15.111.112 --ssh-key ~/.ssh/REDACTED` — approval: user
 - [ ] Verify cluster: `./scripts/kube-tunnel.sh up && kubectl get pods -A` (all Running)
 - [ ] Verify Argo CD: `kubectl -n argocd get application root` → Synced
 
@@ -89,9 +90,11 @@
   Stripe dashboard → update `.env.onprem` + GitHub repo secret → also add Stripe webhook
   secret(s) to `.secrets/prod.env` + re-seal → rebuild the client bundle (baked at build time).
 
-- Prod = existing OCI instance in **Brazil** (`sa-saopaulo-1`); staging stays in AU
+- Prod = existing OCI instance in **Brazil** (`sa-saopaulo-1`), **arm64** (discovered at SSH verify)
+  → images build **arm64 natively** on the arm64 runner (binfmt emulation removed from the pipeline);
+  staging stays in AU
 - Registry = **self-hosted Zot** on prod (hostNetwork :5000, private-by-network, no credentials)
 - Argo = **core mode** (light); promotion = **manual authorization** (`promote.sh`)
-- Images = amd64 (runner is arm64 → buildx + binfmt emulation in CI)
-- Access = SSH-only; kube API + registry push ride tunnels; no inbound ports beyond 22
+- Images = arm64 (prod + runner both aarch64 — no emulation)
+- Access = SSH-only (key `~/.ssh/REDACTED`); kube API + registry push ride tunnels; no inbound ports beyond 22
 - Tests = full matrix blocks release; 27 backend / 61 frontend / 20 E2E new cases scoped
