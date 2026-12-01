@@ -67,7 +67,7 @@ chmod 700 /tmp/andira-bootstrap.sh
 
 echo "[existing] uploading + running remote bootstrap (installs k3s/Argo CD/…)…"
 scp -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new /tmp/andira-bootstrap.sh "$SSH_USER@$IP:/tmp/andira-bootstrap.sh"
-ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$SSH_USER@$IP" "sudo sh /tmp/andira-bootstrap.sh"
+ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$SSH_USER@$IP" "sudo bash /tmp/andira-bootstrap.sh"
 rm -f /tmp/andira-bootstrap.sh
 
 # ── shared post-bootstrap phases ───────────────────────────────────────
