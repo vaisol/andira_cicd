@@ -44,6 +44,7 @@ ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
 #    Image refs use zot.addons.svc.cluster.local:5000; containerd pulls them
 #    from the node's own Zot over plain HTTP on loopback. ────────────────
 if ! grep -q "zot.addons.svc.cluster.local" /etc/rancher/k3s/registries.yaml 2>/dev/null; then
+  mkdir -p /etc/rancher/k3s
   cat > /etc/rancher/k3s/registries.yaml <<'EOF'
 mirrors:
   "zot.addons.svc.cluster.local:5000":
