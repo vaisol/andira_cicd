@@ -11,8 +11,9 @@
 ## Cluster / GitOps
 
 - [ ] k3s v1.37.2 node Ready; `kubectl get nodes` clean
-- [ ] Argo CD v3.6.3 healthy; initial admin password changed from the
-      bootstrap value; SSO or strong password policy applied
+- [ ] Argo CD v3.6.3 CORE mode healthy (argocd-repo-server +
+      argocd-application-controller); UI intentionally absent — operators use
+      kubectl/argocd CLI through the SSH tunnel
 - [ ] Root Application synced; `addons` + `oca-wl` Applications Healthy
 - [ ] Argo Rollouts controller + Sealed Secrets controller healthy
 - [ ] Repo credential secret scoped to `contents:read` on andira_cicd

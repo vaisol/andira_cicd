@@ -7,7 +7,7 @@
  ────────                                        ───────────────────────                    ────────────────────────────
  oca_wl repo:                                   GitHub Actions self-hosted                  k3s v1.37.2 (single node)
    main            → staging (deploy-onprem.sh)  runner [self-hosted, linux, andira]         ├─ Traefik (built-in)
-   production      → release pipeline            • test matrix (server+client+integration    ├─ Argo CD v3.6.3  (watches andira_cicd@main)
+   production      → release pipeline            • test matrix (server+client+integration    ├─ Argo CD v3.6.3 core (watches andira_cicd@main)
    (SESI-simplified                              • Nixpacks build server image               ├─ Argo Rollouts v1.10.2
     on-prem state)                               • Vite build → nginx image                  ├─ Sealed Secrets v0.41.2
                                                  • Trivy CRITICAL/HIGH gate                  ├─ cloudflared (outbound tunnel)
@@ -79,9 +79,11 @@
 3. `cp terraform/terraform.tfvars.example terraform/terraform.tfvars` — set
    tenancy, SSH key, `staging_cidr` (this host's public IP /32), `k3s_token`,
    `domain_name`.
-4. `GITHUB_TOKEN=… ./scripts/bootstrap-prod.sh`:
-   terraform apply → user-data script installs k3s/Argo CD/Argo Rollouts/Sealed
-   Secrets → fetch kubeconfig → register repo → apply root Application.
+4. `GITHUB_TOKEN=… ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP>`:
+   renders `remote-bootstrap.sh.tpl`, runs it over SSH (k3s + Argo CD CORE +
+   Argo Rollouts + Sealed Secrets — no UI server/redis on the prod node),
+   then fetches kubeconfig, opens the SSH tunnel and applies the root
+   Application.
 5. `./scripts/seal-secrets.sh` — fills `.secrets/prod.env`
    (template: `scripts/prod-env.example`) → writes `sealed-secret.yaml` +
    `sealed-token.yaml`; commit them.

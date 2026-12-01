@@ -71,10 +71,12 @@ if [ ! -x /usr/local/bin/kubeseal ]; then
   rm -f kubeseal kubeseal-0.41.2-linux-amd64.tar.gz
 fi
 
-# ── Argo CD (v3.6.3, namespace install) ────────────────────────────────
+# ── Argo CD (v3.6.3, CORE install — lightest footprint: no UI server, no
+#    dex, no redis; operators drive it with kubectl/argocd CLI from the
+#    staging host. Swap core-install.yaml -> install.yaml to add the UI.) ──
 kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/install.yaml
-kubectl -n argocd rollout status deployment/argocd-server --timeout=300s
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/core-install.yaml
+kubectl -n argocd rollout status deployment/argocd-repo-server --timeout=300s
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
 
 # ── Argo Rollouts controller (v1.10.2) ─────────────────────────────────
@@ -86,10 +88,9 @@ kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
 kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/controller.yaml
 kubectl -n kube-system rollout status deployment/sealed-secrets-controller --timeout=120s
 
-# ── record the Argo CD initial admin password for the operator ─────────
-kubectl -n argocd get secret argocd-initial-admin-secret \
-  -o jsonpath='{.data.password}' | base64 -d > /root/argocd-initial-admin-password.txt
-chmod 600 /root/argocd-initial-admin-password.txt
+# ── completion marker (post-bootstrap scripts wait for this) ───────────
+touch /root/andira-bootstrap.done
+chmod 600 /root/andira-bootstrap.done
 
-echo "[bootstrap] DONE — Argo CD admin password saved to /root/argocd-initial-admin-password.txt"
+echo "[bootstrap] DONE — Argo CD (core) ready; see /root/andira-bootstrap.done"
 kubectl get pods -A

@@ -31,7 +31,7 @@ k3s + Argo CD + Argo Rollouts.
 | `policies/` | Sandboxing (bubblewrap/Chromium/Flatpak), LLM guardrails, egress allowlists + example profiles |
 | `templates/` | CI workflow + Nixpacks/nginx build templates to install in the oca_wl repo |
 | `scripts/` | `bootstrap-prod.sh` (new instance), `bootstrap-existing.sh` (existing instance), `kube-tunnel.sh`, `seal-secrets.sh`, `promote.sh` (authorization gate), `rollback.sh` |
-| `docs/` | Deployment guide, rollback runbook, production readiness checklist, test-coverage & gap analysis |
+| `docs/` | DevSecOps setup guide (step-by-step), deployment guide, rollback runbook, readiness checklist, test-coverage & gap analysis |
 
 ## Quick start
 

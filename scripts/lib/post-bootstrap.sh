@@ -14,7 +14,7 @@ wait_bootstrap_done() {
   local ip="$1" user="${2:-ubuntu}"
   echo "waiting for remote bootstrap completion (up to 15 min)…"
   for i in $(seq 1 90); do
-    if ssh_cmd "$user@$ip" 'sudo test -f /root/argocd-initial-admin-password.txt' 2>/dev/null; then
+    if ssh_cmd "$user@$ip" 'sudo test -f /root/andira-bootstrap.done' 2>/dev/null; then
       echo "bootstrap complete (attempt $i)"
       return 0
     fi
@@ -44,9 +44,9 @@ start_kube_tunnel() {
 register_argocd() {
   local repo_root="$1" kubeconfig="$2"
   export KUBECONFIG="$kubeconfig"
-  kubectl -n argocd rollout status deployment/argocd-server --timeout=120s
+  kubectl -n argocd rollout status deployment/argocd-repo-server --timeout=120s
   if [ -z "${GITHUB_TOKEN:-}" ]; then
-    echo "GITHUB_TOKEN unset — create the Argo CD repo credential manually (see docs/deployment-guide.md) and apply:"
+    echo "GITHUB_TOKEN unset — create the Argo CD repo credential manually (see docs/devsecops-setup-guide.md) and apply:"
     echo "  kubectl apply -f $repo_root/gitops/bootstrap/root-app.yaml"
     return 0
   fi
@@ -65,17 +65,18 @@ print_next_steps() {
   local ip="$1"
   cat <<EOF
 
-✔ Bootstrap complete. Next steps:
-  1. Argo CD UI (via SSH tunnel):
-       ./scripts/kube-tunnel.sh up
-       kubectl -n argocd port-forward svc/argocd-server -n argocd 8080:443
-     password: ssh ubuntu@$ip 'sudo cat /root/argocd-initial-admin-password.txt'
+✔ Bootstrap complete. Next steps (see docs/devsecops-setup-guide.md):
+  1. Argo CD runs in CORE mode (no UI — operators use kubectl/argocd CLI
+     through the SSH tunnel: ./scripts/kube-tunnel.sh up).
+     To add the web UI later: swap core-install.yaml for install.yaml in
+     terraform/remote-bootstrap.sh.tpl and re-run.
   2. ./scripts/seal-secrets.sh           (encrypt prod secrets; needs the tunnel)
   3. Cloudflare Tunnel: create a remote-managed tunnel with token -> .secrets/prod.env
      CLOUDFLARED_TOKEN, then re-run seal script; set CF ingress:
        *.DOMAIN -> http://traefik.kube-system.svc.cluster.local:80
-  4. Install templates/oca-wl-build-production.yml in oca_wl + push \`production\`
-     (first release populates the pinned digests)
-  5. Complete docs/production-readiness-checklist.md before cutover
+  4. Install templates/oca-wl-build-production.yml in oca_wl (already on branch
+     feat/ci-cd-workflow) + push \`production\` (first release pins the digests)
+  5. Register the GitHub runner (container on this host) + repo secrets
+  6. Complete docs/production-readiness-checklist.md before cutover
 EOF
 }
