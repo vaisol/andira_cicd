@@ -30,7 +30,7 @@
             `TENANT_SLUGS` = andira,ptacelerasesi ·
             `ADMIN_PASSWORD` = prod value from `.secrets/prod.env` (must match sealed prod env) ·
             `VITE_STRIPE_PUBLIC_KEY` = **placeholder OK for now** (Stripe not in prod yet — see note)
-- [ ] Push `andira_cicd` + oca_wl branches to GitHub — approval: user (external push)
+- [x] Push `andira_cicd` (`681e13c`) + oca_wl (`1211d43`) feature branches to GitHub (verified via API)
 
 ## Phase B — production instance (light stack, Brazil)
 
