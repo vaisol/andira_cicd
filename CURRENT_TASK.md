@@ -87,6 +87,11 @@
 
 ## Decisions locked (context)
 
+- **HARD RULE (owner directive): never commit/push key locations, key material, or ssh
+  access instructions** — enforced by `scripts/check-no-secrets.sh` (pre-commit) in both repos;
+  operational access details live ONLY in the gitignored `docs/superpowers/ops/` runbook;
+  the workflow gets the prod key via the `SSH_KEY` environment secret at release time
+
 - **Stripe is NOT in use on prod yet** — `VITE_STRIPE_PUBLIC_KEY=pk_onprem_unconfigured` is an
   acceptable placeholder for now. WHEN Stripe goes live: get the live public key from the
   Stripe dashboard → update `.env.onprem` + GitHub repo secret → also add Stripe webhook
