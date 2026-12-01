@@ -7,21 +7,23 @@
 #   1. Full test matrix (server unit + DB integration + client + lint +
 #      migration idempotency + secret scan) — release is BLOCKED on failure.
 #   2. Nixpacks deterministic build of the server image + client SPA into
-#      an nginx-unprivileged image; both pushed to OCIR with immutable tags.
-#   3. Trivy CRITICAL/HIGH gate on both images (CI-side, complements the
+#      an nginx-unprivileged image; both exported as OCI tarballs (amd64).
+#   3. Trivy CRITICAL/HIGH gate on both tarballs (CI-side, complements the
 #      promotion-time image-scan AnalysisTemplate).
-#   4. Bot PR to vaisol/andira_cicd updating the pinned digests +
+#   4. crane pushes both images to the prod cluster's private Zot registry
+#      over an SSH tunnel (no registry port is ever exposed on prod).
+#   5. Bot PR to vaisol/andira_cicd updating the pinned digests +
 #      sql/ migration files + release metadata → Argo CD auto-syncs and the
 #      Blue-Green promotion gates run in-cluster.
 #
 # Required GitHub secrets:
-#   OCIR_USERNAME  (tenancy-namespace/oracle-user, e.g. sd9npwdrjhz9/oci_user)
-#   OCIR_AUTH_TOKEN
+#   PROD_IP        (public IP of the prod OCI instance, for the SSH tunnel)
 #   DEPLOY_TOKEN   (gh token with contents+PR scope on vaisol/andira_cicd)
 #   VITE_API_URL, VITE_BASE_DOMAIN, VITE_STRIPE_PUBLIC_KEY
 #   TENANT_SLUGS, ADMIN_PASSWORD (migration idempotency job)
 # Required self-hosted runner labels: [self-hosted, linux, andira]
-#   (registered on the staging host; needs docker + network egress to OCIR)
+#   (registered on the staging host; needs docker + buildx + the prod SSH
+#    key in ~/.ssh/REDACTED authorized on the prod instance)
 # ───────────────────────────────────────────────────────────────────────
 name: oca-wl production release
 
@@ -38,7 +40,7 @@ on:
         default: "1"
 
 env:
-  REG: ap-sydney-1.ocir.io/sd9npwdrjhz9
+  REG: zot.addons.svc.cluster.local:5000
   GUARDRAIL_POLICY_VERSION: ${{ github.event.inputs.guardrail_policy_version || '1' }}
   SANDBOX_PROFILE_VERSION: ${{ github.event.inputs.sandbox_profile_version || '1' }}
 
@@ -159,12 +161,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Login to OCIR
-        run: echo "$OCIR_AUTH_TOKEN" | docker login "$REG" -u "$OCIR_USERNAME" --password-stdin
-        env:
-          OCIR_USERNAME: ${{ secrets.OCIR_USERNAME }}
-          OCIR_AUTH_TOKEN: ${{ secrets.OCIR_AUTH_TOKEN }}
-
       - name: Enable amd64 emulation (runner is arm64; prod images are amd64)
         run: docker run --privileged --rm tonistiigi/binfmt --install amd64
 
@@ -179,31 +175,51 @@ jobs:
           tar xzf /tmp/nixpacks.tar.gz -C /tmp
           sudo install -m 0755 /tmp/nixpacks /usr/local/bin/nixpacks
 
-      - name: Build server image (deterministic, Nixpacks, amd64)
-        run: nixpacks build server --platform linux/amd64 --name "$REG/andira/oca-server" --tag "$SHA"
+      - name: Build server image (deterministic, Nixpacks, amd64 OCI tarball)
+        run: |
+          nixpacks build server --out /tmp/server-build
+          docker buildx build --platform linux/amd64 \
+            --output type=oci,dest=/tmp/server.tar /tmp/server-build
 
-      - name: Build client SPA + nginx image (amd64)
+      - name: Build client SPA + nginx image (amd64 OCI tarball)
         run: |
           (cd client && npm ci && npm run build)
-          docker buildx build --platform linux/amd64 --load \
-            -f Dockerfile.nginx -t "$REG/andira/oca-nginx:$SHA" client
+          docker buildx build --platform linux/amd64 \
+            --output type=oci,dest=/tmp/nginx.tar -f Dockerfile.nginx client
 
-      - name: Push images and capture immutable digests
+      - name: Trivy gate (CI-side, tarball scan) — CRITICAL/HIGH blocks release
         run: |
-          docker push "$REG/andira/oca-server:$SHA"
-          docker push "$REG/andira/oca-nginx:$SHA"
-          echo "SERVER_DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$REG/andira/oca-server:$SHA" | sed 's/.*@//')" >> "$GITHUB_ENV"
-          echo "NGINX_DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$REG/andira/oca-nginx:$SHA" | sed 's/.*@//')" >> "$GITHUB_ENV"
-
-      - name: Trivy gate (CI-side, registry scan) — CRITICAL/HIGH blocks release
-        env:
-          TRIVY_USERNAME: ${{ secrets.OCIR_USERNAME }}
-          TRIVY_PASSWORD: ${{ secrets.OCIR_AUTH_TOKEN }}
-        run: |
-          for img in "$REG/andira/oca-server@$SERVER_DIGEST" "$REG/andira/oca-nginx@$NGINX_DIGEST"; do
-            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD aquasec/trivy:0.76.2 image \
-              --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$img"
+          for t in server.tar nginx.tar; do
+            docker run --rm -v /tmp:/scan:ro aquasec/trivy:0.76.2 image \
+              --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+              --exit-code 1 --input "/scan/$t"
           done
+
+      - name: Install crane (pinned v0.22.1, host-arch binary)
+        run: |
+          case "$(uname -m)" in
+            aarch64|arm64) ASSET=go-containerregistry_Linux_arm64.tar.gz ;;
+            *)             ASSET=go-containerregistry_Linux_x86_64.tar.gz ;;
+          esac
+          curl -sfL -o /tmp/crane.tar.gz \
+            "https://github.com/google/go-containerregistry/releases/download/v0.22.1/$ASSET"
+          tar xzf /tmp/crane.tar.gz -C /tmp crane
+          sudo install -m 0755 /tmp/crane /usr/local/bin/crane
+
+      - name: Open SSH tunnel to prod Zot (registry stays private, no inbound ports)
+        env:
+          PROD_IP: ${{ secrets.PROD_IP }}
+        run: |
+          ssh -i ~/.ssh/REDACTED -o StrictHostKeyChecking=accept-new \
+            -fN -L 5000:127.0.0.1:5000 "ubuntu@$PROD_IP"
+          sleep 2
+
+      - name: Push to prod Zot + capture immutable digests
+        run: |
+          crane push --insecure /tmp/server.tar "localhost:5000/andira/oca-server:$SHA"
+          crane push --insecure /tmp/nginx.tar "localhost:5000/andira/oca-nginx:$SHA"
+          echo "SERVER_DIGEST=$(crane digest --insecure "localhost:5000/andira/oca-server:$SHA")" >> "$GITHUB_ENV"
+          echo "NGINX_DIGEST=$(crane digest --insecure "localhost:5000/andira/oca-nginx:$SHA")" >> "$GITHUB_ENV"
 
       - name: Update GitOps repo (andira_cicd) — bot PR + auto-merge
         env:
@@ -223,15 +239,15 @@ jobs:
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           p = "gitops/apps/oca-wl/kustomization.yaml"
           s = open(p).read()
-          s = re.sub(r"(name: ap-sydney-1\.ocir\.io/sd9npwdrjhz9/andira/oca-server\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + srv, s)
-          s = re.sub(r"(name: ap-sydney-1\.ocir\.io/sd9npwdrjhz9/andira/oca-nginx\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + ngx, s)
+          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-server\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + srv, s)
+          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-nginx\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + ngx, s)
           open(p, "w").write(s)
           p = "gitops/apps/oca-wl/release-metadata.yaml"
           s = open(p).read()
           def setk(key, val):
               nonlocal s
               s = re.sub(r"^  " + key + r": .*$", "  " + key + ': "' + val + '"', s, flags=re.M)
-          setk("image", srv)
+          setk("image", "zot.addons.svc.cluster.local:5000/andira/oca-server@" + srv)
           setk("build_sha", sha)
           setk("built_at", now)
           setk("builder", actor)

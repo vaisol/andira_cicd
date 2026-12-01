@@ -6,7 +6,7 @@
 # Requirements on the instance:
 #   • Ubuntu 22.04/24.04, SSH reachable from this host (port 22 only),
 #     passwordless sudo for the SSH user
-#   • security list egress: 443/80/53/123 (OCIR/GitHub/apt/Cloudflare)
+#   • security list egress: 443/80/53/123 (GitHub/apt/Cloudflare)
 #   • dedicated node: no existing k3s/docker stack (k3s will bind the node)
 #   • >= 2 vCPU / 8GB RAM / 60GB disk recommended
 #

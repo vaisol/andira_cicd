@@ -1,7 +1,7 @@
 # Copy to terraform.tfvars (gitignored) and fill in the real values.
 
-region               = "ap-sydney-1"
-availability_domain  = "MCxa:AP-SYDNEY-1-AD-1"
+region               = "sa-saopaulo-1"         # prod instance lives in Brazil
+availability_domain  = ""                      # empty = first AD of the region (recommended)
 tenancy_ocid         = "ocid1.tenancy.oc1..aaaaaaaa0000000000000000000000000000000000000000000000000000"
 compartment_ocid     = ""                      # optional, defaults to tenancy
 oci_auth             = "InstancePrincipal"     # or "APIKey" if ~/.oci/config uses API keys

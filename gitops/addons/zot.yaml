@@ -1,0 +1,114 @@
+# Zot — the platform's private registry (self-hosted, single binary).
+# Replaces OCIR: images are pushed from CI over the SSH tunnel to the node's
+# loopback and pulled by kubelet via the registries.yaml mirror
+# (zot.addons.svc.cluster.local:5000 -> http://127.0.0.1:5000). Nothing is
+# exposed to the internet: hostNetwork binds :5000 on the node, but the OCI
+# security list has no ingress rule for 5000 (SSH 22 only).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-config
+  namespace: addons
+data:
+  config.json: |
+    {
+      "storage": { "rootDirectory": "/var/lib/zot" },
+      "http": { "address": "0.0.0.0", "port": "5000" },
+      "log": { "level": "info" }
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: zot-data
+  namespace: addons
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zot
+  namespace: addons
+  labels:
+    app: zot
+spec:
+  selector:
+    app: zot
+  ports:
+    - name: http
+      port: 5000
+      targetPort: 5000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zot
+  namespace: addons
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zot
+  template:
+    metadata:
+      labels:
+        app: zot
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: zot
+          image: ghcr.io/project-zot/zot-linux-amd64:v2.1.23
+          args: ["serve", "/etc/zot/config.json"]
+          ports:
+            - containerPort: 5000
+              hostPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/zot
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/zot
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: config
+          configMap:
+            name: zot-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: zot-data

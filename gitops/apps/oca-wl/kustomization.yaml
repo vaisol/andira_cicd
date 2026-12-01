@@ -25,7 +25,7 @@ configMapGenerator:
     files:
       - nginx.conf
 images:
-  - name: ap-sydney-1.ocir.io/sd9npwdrjhz9/andira/oca-server
+  - name: zot.addons.svc.cluster.local:5000/andira/oca-server
     newDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000
-  - name: ap-sydney-1.ocir.io/sd9npwdrjhz9/andira/oca-nginx
+  - name: zot.addons.svc.cluster.local:5000/andira/oca-nginx
     newDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000

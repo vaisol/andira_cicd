@@ -1,13 +1,13 @@
 variable "region" {
-  description = "OCI region for the production instance"
+  description = "OCI region for the production instance (prod is in Brazil)"
   type        = string
-  default     = "ap-sydney-1"
+  default     = "sa-saopaulo-1"
 }
 
 variable "availability_domain" {
-  description = "Availability domain (single-AD tenancy here)"
+  description = "Availability domain. Empty = first AD of the region (recommended)."
   type        = string
-  default     = "MCxa:AP-SYDNEY-1-AD-1"
+  default     = ""
 }
 
 variable "tenancy_ocid" {

@@ -97,13 +97,13 @@ resource "oci_core_security_list" "andira_sl" {
     }
   }
 
-  # Egress allowlist — HTTPS/TCP-80 (Cloudflare Tunnel, OCIR pulls, apt,
+  # Egress allowlist — HTTPS/TCP-80 (Cloudflare Tunnel, apt,
   # app endpoints), DNS, NTP, ICMP. Per-domain egress policy for app/AI
   # traffic is enforced in-cluster (see policies/egress-allowlist.md).
   egress_security_rules {
     protocol    = "6"
     destination = "0.0.0.0/0"
-    description = "HTTPS out (tunnel, OCIR, app endpoints)"
+    description = "HTTPS out (tunnel, app endpoints)"
 
     tcp_options {
       min = 443
@@ -180,10 +180,10 @@ resource "oci_core_subnet" "andira_subnet" {
 
 # ── Compute ─────────────────────────────────────────────────────────────
 resource "oci_core_instance" "andira_prod" {
-  availability_domain = var.availability_domain
-  compartment_id      = local.compartment_ocid
-  display_name        = "andira-prod"
-  shape               = var.instance_shape
+  availability_domain  = var.availability_domain != "" ? var.availability_domain : data.oci_identity_availability_domains.ads.availability_domains[0].name
+  compartment_id       = local.compartment_ocid
+  display_name         = "andira-prod"
+  shape                = var.instance_shape
   preserve_boot_volume = true
 
   shape_config {

@@ -39,6 +39,21 @@ if [ ! -x /usr/local/bin/k3s ]; then
 fi
 ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
 
+# ── private registry mirror — Zot runs in-cluster (gitops/addons/zot.yaml,
+#    hostNetwork on :5000, reachable only in-cluster + via SSH tunnel).
+#    Image refs use zot.addons.svc.cluster.local:5000; containerd pulls them
+#    from the node's own Zot over plain HTTP on loopback. ────────────────
+if ! grep -q "zot.addons.svc.cluster.local" /etc/rancher/k3s/registries.yaml 2>/dev/null; then
+  cat > /etc/rancher/k3s/registries.yaml <<'EOF'
+mirrors:
+  "zot.addons.svc.cluster.local:5000":
+    endpoint:
+      - "http://127.0.0.1:5000"
+EOF
+  echo "[bootstrap] registries.yaml written — restarting k3s"
+  systemctl restart k3s
+fi
+
 # ── wait for the cluster API ───────────────────────────────────────────
 for i in $(seq 1 60); do
   if kubectl get --raw=/healthz >/dev/null 2>&1; then break; fi

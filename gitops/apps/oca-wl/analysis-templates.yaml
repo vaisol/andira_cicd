@@ -70,7 +70,8 @@ spec:
                     command: [sh, -c]
                     args:
                       - |
-                        trivy image --scanners vuln --severity CRITICAL,HIGH \
+                        # registry is in-cluster Zot (plain HTTP) — no credentials
+                        trivy image --insecure --scanners vuln --severity CRITICAL,HIGH \
                           --ignore-unfixed --exit-code 1 --no-progress --quiet "$IMAGE"
                     env:
                       - name: IMAGE
@@ -78,17 +79,6 @@ spec:
                           configMapKeyRef:
                             name: oca-wl-release-metadata
                             key: image
-                    volumeMounts:
-                      - name: docker-config
-                        mountPath: /root/.docker
-                        readOnly: true
-                volumes:
-                  - name: docker-config
-                    secret:
-                      secretName: oca-wl-registry-pull
-                      items:
-                        - key: .dockerconfigjson
-                          path: config.json
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -125,10 +115,8 @@ spec:
                         [ "$gv" -ge "$mgv" ] || { echo "FAIL: guardrail policy below minimum"; exit 1; }
                         [ "$sv" -ge "$msv" ] || { echo "FAIL: sandbox profile below minimum"; exit 1; }
                         case "$image" in
-                          sha256:[0-9a-f]*)
-                            [ "$(printf '%s' "$image" | wc -c)" = "71" ] || { echo "FAIL: malformed digest"; exit 1; } ;;
-                          *)
-                            echo "FAIL: image digest missing"; exit 1 ;;
+                          zot.addons.svc.cluster.local:5000/andira/oca-server@sha256:[0-9a-f]*) ;;
+                          *) echo "FAIL: image ref must be zot.../andira/oca-server@sha256:<digest>"; exit 1 ;;
                         esac
                         echo "RELEASE POLICY PASS"
                     volumeMounts:

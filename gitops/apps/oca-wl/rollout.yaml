@@ -54,11 +54,9 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      imagePullSecrets:
-        - name: oca-wl-registry-pull
       containers:
         - name: nginx
-          image: ap-sydney-1.ocir.io/sd9npwdrjhz9/andira/oca-nginx
+          image: zot.addons.svc.cluster.local:5000/andira/oca-nginx
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -103,7 +101,7 @@ spec:
               cpu: 200m
               memory: 128Mi
         - name: server
-          image: ap-sydney-1.ocir.io/sd9npwdrjhz9/andira/oca-server
+          image: zot.addons.svc.cluster.local:5000/andira/oca-server
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8081

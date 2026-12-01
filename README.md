@@ -5,18 +5,18 @@ AI-integrated oca_wl application, deployed on a dedicated OCI instance via
 k3s + Argo CD + Argo Rollouts.
 
 ```
- oca_wl repo (GitHub)                 staging host (this box)               OCI prod instance (ap-sydney-1)
+ oca_wl repo (GitHub)                 staging host (this box)               OCI prod instance (sa-saopaulo-1)
  ──────────────────────              ─────────────────────────            ──────────────────────────────────
  push to `production` ──►  GitHub Actions self-hosted runner:              k3s (single node)
                            • Nixpacks build (server image)                 ├─ Argo CD (v3.6.3)
                            • Vite build + nginx image (SPA)                ├─ Argo Rollouts (v1.10.2)
-                           • push both to OCIR (immutable digests)         ├─ Sealed Secrets (v0.41.2)
-                           • bot PR: digest bump + init-db.sql sync        ├─ cloudflared (Cloudflare Tunnel)
+                           • Trivy gate, then crane push over SSH tunnel ──►├─ Zot (private registry, :5000)
+                           • bot PR: digest bump + init-db.sql sync        ├─ Sealed Secrets (v0.41.2)
                                 │            └─► Traefik ─► oca-wl-active ──► Rollout oca-wl
                                 ▼                                          │      Blue ⇄ Green (BlueGreen strategy)
                         andira_cicd@main ──► Argo CD auto-sync (GitOps)    └─ Postgres 16 (StatefulSet)
-                                              PreSync-free: Sync-wave migrate Job, then Green preview,
-                                              smoke + security + policy gates, cutover, rollback-ready.
+                                              Sync-wave migrate Job → Green preview → gates →
+                                              HUMAN AUTHORIZATION (promote.sh) → cutover → rollback-ready.
 ```
 
 ## Repo map
@@ -26,7 +26,7 @@ k3s + Argo CD + Argo Rollouts.
 | `terraform/` | Provisions the OCI prod instance (VCN, security lists, Ubuntu 24.04 + user-data bootstrap script (remote-bootstrap.sh.tpl) installing k3s/Argo CD/Argo Rollouts/Sealed Secrets) |
 | `gitops/bootstrap/` | Root Argo CD Application (applied once by `scripts/bootstrap-prod.sh`) |
 | `gitops/apps-of-apps/` | Child Applications: `addons`, `oca-wl` |
-| `gitops/addons/` | cloudflared (Cloudflare Tunnel) manifests |
+| `gitops/addons/` | Zot (private registry) + cloudflared (Cloudflare Tunnel) manifests |
 | `gitops/apps/oca-wl/` | The Blue-Green app: Rollout, services, ingress, Postgres, migration hook, analysis gates, sealed secrets |
 | `policies/` | Sandboxing (bubblewrap/Chromium/Flatpak), LLM guardrails, egress allowlists + example profiles |
 | `templates/` | CI workflow + Nixpacks/nginx build templates to install in the oca_wl repo |
@@ -48,7 +48,7 @@ k3s + Argo CD + Argo Rollouts.
 ## Pinned versions
 
 Argo CD `v3.6.3` · Argo Rollouts `v1.10.2` · Sealed Secrets `v0.41.2` ·
-k3s `v1.37.2+k3s1` · Nixpacks `v1.41.0` · cloudflared `2026.11.2` ·
+k3s `v1.37.2+k3s1` · Nixpacks `v1.41.0` · crane `v0.22.1` · Zot `v2.1.23` · cloudflared `2026.11.2` ·
 Trivy `v0.76.2` · Postgres `16.15-alpine` · nginx-unprivileged `1.28-alpine`
 
 > Security note: this repo never contains plaintext secrets. Production secrets

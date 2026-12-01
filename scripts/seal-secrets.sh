@@ -31,18 +31,10 @@ CERT="/tmp/andira-sealed-cert-$$.pem"
 trap 'rm -f "$CERT"' EXIT
 kubeseal --controller-namespace "$KUBESEAL_NS" --controller-name "$KUBESEAL_NAME" --fetch-cert > "$CERT"
 
-echo "[seal] sealing oca-wl-secrets + oca-wl-registry-pull"
+echo "[seal] sealing oca-wl-secrets"
 {
   kubectl -n oca-wl create secret generic oca-wl-secrets --dry-run=client -o yaml \
     --from-env-file="$ENV_FILE" \
-    | kubeseal --cert "$CERT" --controller-namespace "$KUBESEAL_NS" --controller-name "$KUBESEAL_NAME" --format yaml
-
-  echo "---"
-
-  kubectl -n oca-wl create secret docker-registry oca-wl-registry-pull --dry-run=client -o yaml \
-    --docker-server="ap-sydney-1.ocir.io" \
-    --docker-username="${OCIR_USERNAME:?set OCIR_USERNAME in the environment}" \
-    --docker-password="${OCIR_AUTH_TOKEN:?set OCIR_AUTH_TOKEN in the environment}" \
     | kubeseal --cert "$CERT" --controller-namespace "$KUBESEAL_NS" --controller-name "$KUBESEAL_NAME" --format yaml
 } > "$REPO_ROOT/gitops/apps/oca-wl/sealed-secret.yaml"
 echo "[seal] wrote gitops/apps/oca-wl/sealed-secret.yaml"

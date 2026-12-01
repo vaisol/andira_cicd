@@ -26,7 +26,7 @@
 - [ ] `DOMAIN_NAME`/`hostname`/ingress hosts all set to the same PROD_DOMAIN
       (the 3 documented edit points + prod.env)
 - [ ] `.secrets/`, `*.tfvars`, kubeconfig never committed (gitignore verified)
-- [ ] OCIR pull secret works (`kubectl -n oca-wl get secret oca-wl-registry-pull`)
+- [ ] Zot registry healthy (`kubectl -n addons get pod -l app=zot`) and reachable in-cluster (`kubectl -n addons exec deploy/zot -- wget -qO- http://localhost:5000/v2/`)
 
 ## Edge / network
 

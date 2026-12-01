@@ -11,7 +11,7 @@
    (SESI-simplified                              • Nixpacks build server image               ├─ Argo Rollouts v1.10.2
     on-prem state)                               • Vite build → nginx image                  ├─ Sealed Secrets v0.41.2
                                                  • Trivy CRITICAL/HIGH gate                  ├─ cloudflared (outbound tunnel)
- andira_cicd repo (this one):                    • push OCIR + bot PR → andira_cicd          └─ oca-wl ns:
+ andira_cicd repo (this one):                    • push prod Zot (SSH tunnel) + bot PR → andira_cicd          └─ oca-wl ns:
    main = GitOps truth  ─────────────────────────────────────────────────────────────────────►     Postgres StatefulSet
    (terraform/, gitops/,                                                        ▲ sync        Rollout oca-wl (Blue⇄Green)
     policies/, scripts/)                                          Argo CD ───────┘        active/preview Services + gates
@@ -21,8 +21,10 @@
 - Production code = the SESI-simplified on-prem state (`production` branch of
   oca_wl, currently cut from `sesi-odonto-attachment-fake`); staging on this
   host keeps `deploy-onprem.sh` + docker-compose as-is.
-- Images: Nixpacks deterministic builds → OCIR (`ap-sydney-1.ocir.io/sd9npwdrjhz9/andira/*`),
-  pinned by immutable digest in git.
+- Images: Nixpacks deterministic builds → private in-cluster Zot registry
+  (`zot.addons.svc.cluster.local:5000/andira/*`) on the prod node; CI pushes
+  over an SSH tunnel (crane), kubelet pulls via the registries.yaml mirror —
+  no registry port is ever exposed, no cloud registry costs.
 - Promotion: Argo Rollouts BlueGreen — Green is exposed on a preview Service,
   gated by prePromotionAnalysis (smoke + Trivy + release policy), then the
   active-Service selector flips. Blue stays scaled for 5 min → instant rollback.
@@ -44,10 +46,10 @@
      **twice** against a scratch Postgres
    - `secret-scan`: `check-no-secrets.sh`
 3. `build-and-release` (self-hosted runner):
-   - Nixpacks build of `server/` → `oca-server:<sha>`
-   - `npm run build` of `client/` → `oca-nginx:<sha>` (nginx-unprivileged)
-   - Trivy CRITICAL/HIGH gate on both images (release blocks on findings)
-   - push to OCIR, capture digests
+   - Nixpacks build of `server/` → OCI tarball (amd64)
+   - `npm run build` of `client/` → `oca-nginx` OCI tarball (amd64)
+   - Trivy CRITICAL/HIGH gate on both tarballs (release blocks on findings)
+   - crane pushes both to prod Zot over the SSH tunnel; digests captured
    - bot PR to `andira_cicd@main`: updates `kustomization.yaml` digests,
      `release-metadata.yaml` (sha/image/approval/policy versions) and syncs
      `gitops/apps/oca-wl/sql/*`; auto-merges (squash).
@@ -126,9 +128,9 @@ Everything that needs a manual, one-time wiring:
 |---|---|---|
 | **SSH keys (this host → prod)** | prod instance | `~/.ssh/REDACTED.pub` of the staging host in the instance's SSH keys (console → instance → Edit → SSH keys). Used by `bootstrap-existing.sh` and the `kube-tunnel.sh` port-forward; the kube API needs NO inbound rule. |
 | **GitHub hook → CI trigger** | oca_wl repo | No webhook to configure — GitHub Actions sees the `push` event natively. The workflow (`templates/oca-wl-build-production.yml`) triggers on `push: branches: [production]`; push to `production` = release request. |
-| **Self-hosted runner** | staging host + oca_wl repo | Register the Actions runner (Settings → Actions → Runners → New self-hosted runner) with labels `[self-hosted, linux, andira]`; it runs the Nixpacks/nginx builds and the bot-PR step. Requires: docker + buildx + `tonistiigi/binfmt` (amd64 emulation — the workflow installs it per run) + `gh` CLI + network egress to OCIR and GitHub. |
+| **Self-hosted runner** | staging host + oca_wl repo | Register the Actions runner (Settings → Actions → Runners → New self-hosted runner) with labels `[self-hosted, linux, andira]`; it runs the Nixpacks/nginx builds, the crane push and the bot-PR step. Requires: docker + buildx + `tonistiigi/binfmt` (amd64 emulation — the workflow installs it per run) + `gh` CLI, the prod SSH key at `~/.ssh/REDACTED` (authorized on prod), and egress to GitHub. |
 | **Deploy token (bot PR)** | oca_wl repo secrets | `DEPLOY_TOKEN`: fine-grained PAT with `contents:write` + `pull-requests:write` on `vaisol/andira_cicd` — the release pipeline opens the digest-pin PR and auto-merges it. |
-| **OCIR credentials (CI)** | oca_wl repo secrets | `OCIR_USERNAME` = `<tenancy-namespace>/<oci-user>` (e.g. `sd9npwdrjhz9/andira-bot`), `OCIR_AUTH_TOKEN` = OCI auth token (Console → Identity → Users → your user → Auth tokens). |
+| **Prod Zot push route (CI)** | oca_wl repo secrets | `PROD_IP` = the prod instance's public IP — the workflow opens an SSH tunnel to the node's Zot (port 5000 stays closed to the world; only SSH 22 is reachable). |
 | **Argo CD → GitHub read** | prod cluster | `GITHUB_TOKEN` env when running the bootstrap — stored as a repo-credential Secret in the argocd namespace (`contents:read` on andira_cicd). |
 | **VITE_* build-time vars** | oca_wl repo secrets | `VITE_API_URL` (https://PROD_DOMAIN), `VITE_BASE_DOMAIN`, `VITE_STRIPE_PUBLIC_KEY` — baked into the SPA at build time. |
 | **Cloudflare Tunnel** | CF dashboard + `.secrets/prod.env` | Remote-managed tunnel token → `CLOUDFLARED_TOKEN` (sealed); ingress `*.DOMAIN → http://traefik.kube-system.svc.cluster.local:80`. |
@@ -141,8 +143,9 @@ Everything that needs a manual, one-time wiring:
    unit + 3 DB-integration files, client lint + typecheck + vitest + build,
    2× migration idempotency, secret scan. Any red = release blocked, nothing
    built.
-3. **Build (machine)**: Nixpacks amd64 builds → OCIR digests → Trivy gate →
-   bot PR to andira_cicd (approval #1 is stamped as `release_approved: "true"`).
+3. **Build (machine)**: Nixpacks amd64 builds → Trivy gate → crane push to prod
+   Zot over SSH → digests → bot PR to andira_cicd (approval #1 is stamped as
+   `release_approved: "true"`).
 4. **GitOps (machine)**: Argo CD syncs prod — migrations run (wave 1), Green
    starts on the preview service only.
 5. **Gates (machine)**: prePromotionAnalysis — smoke, image scan, release
