@@ -8,9 +8,8 @@
 
 - [x] CI/CD design + all artifacts committed in `andira_cicd` (terraform, gitops, policies, templates, scripts, docs)
 - [x] `kubectl v1.37.2` + `kubeseal v0.41.2` installed on this host
-- [ ] Register the runner (NATIVE, chosen over container): GitHub token → `config.sh` with
-      `--labels self-hosted,linux,andira --name andira-staging` → `sudo ./svc.sh install && start`
-      (MUST use those labels — pipeline runs-on `[self-hosted, linux, andira]`)
+- [x] Register the runner (NATIVE): `~/actions-runner` (moved out of oca_wl repo, gitignored there),
+      labels `self-hosted,linux,andira`, name `andira-staging`, systemd service active, "Listening for Jobs"
 - [x] `.secrets/prod.env` prepared from `.env.onprem` (34 keys; 11 pending — see Phase C)
 - [x] oca_wl `feat/ci-cd-workflow`: production pipeline + `server/nixpacks.toml` + `Dockerfile.nginx`
 - [x] Pipeline: PR matrix as required status checks; release job gated to `production` environment
