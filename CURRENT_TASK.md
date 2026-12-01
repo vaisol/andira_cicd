@@ -1,0 +1,85 @@
+# CURRENT TASK — Andira DevSecOps: local setup + production Blue-Green deployment
+
+> Living checklist. Reference for completing the rollout.
+> Repos: `andira_cicd` (branch `feat/blue-green-cicd`) · `oca_wl` (branch `feat/ci-cd-workflow`)
+> Full runbook: `docs/devsecops-setup-guide.md` · Secrets rules: `docs/secrets-best-practices.md`
+
+## Phase A — DevSecOps environment on this host (staging)
+
+- [x] CI/CD design + all artifacts committed in `andira_cicd` (terraform, gitops, policies, templates, scripts, docs)
+- [x] `kubectl v1.37.2` + `kubeseal v0.41.2` installed on this host
+- [x] `.secrets/prod.env` prepared from `.env.onprem` (34 keys; 11 pending — see Phase C)
+- [x] oca_wl `feat/ci-cd-workflow`: production pipeline + `server/nixpacks.toml` + `Dockerfile.nginx`
+- [x] Pipeline: PR matrix as required status checks; release job gated to `production` environment
+- [x] Manual-authorization promotion (`autoPromotionEnabled: false`, `scripts/promote.sh`)
+- [x] Self-hosted Zot registry on prod (no cloud registry; crane push over SSH tunnel)
+- [x] Argo CD CORE mode (light prod: no UI/redis); SSH-tunnel-only cluster access
+- [x] Docs: setup guide, secrets best practices, deployment guide, rollback runbook, readiness checklist, test-gap report
+- [ ] Install `gh` on this host (needed for the protection script) — approval: user
+- [ ] Register the containerized runner: get token (GitHub → oca_wl → Settings → Actions → Runners → New) then:
+      `RUNNER_TOKEN=<token> ./scripts/setup-runner.sh` — approval: user
+- [ ] Branch protection + environment: `GH_TOKEN=<repo-admin PAT> ./scripts/setup-github-protection.sh`
+      (console fallback documented in the script header) — approval: user
+- [ ] GitHub secrets:
+      - [ ] environment `production` (+ required reviewers): `DEPLOY_TOKEN`, `PROD_IP`
+      - [ ] repo secrets: `VITE_API_URL`, `VITE_BASE_DOMAIN`, `VITE_STRIPE_PUBLIC_KEY`, `TENANT_SLUGS`, `ADMIN_PASSWORD`
+- [ ] Push `andira_cicd` + oca_wl branches to GitHub — approval: user (external push)
+
+## Phase B — production instance (light stack, Brazil)
+
+- [ ] User provides: prod public IP, region, Ubuntu version
+- [ ] Add this host's `~/.ssh/REDACTED.pub` to the instance (console → instance → Edit → SSH keys)
+- [ ] Verify: `ssh -i ~/.ssh/REDACTED ubuntu@<IP> "sudo -n true"`
+- [ ] Confirm security list: egress 443/80/53/123 · ingress SSH 22 only (staging IP)
+- [ ] Bootstrap (installs k3s, Argo CD core, Rollouts, Sealed Secrets, Zot mirror config):
+      `GITHUB_TOKEN=<contents:read PAT> ./scripts/bootstrap-existing.sh --ip <IP>` — approval: user
+- [ ] Verify cluster: `./scripts/kube-tunnel.sh up && kubectl get pods -A` (all Running)
+- [ ] Verify Argo CD: `kubectl -n argocd get application root` → Synced
+
+## Phase C — secrets + edge
+
+- [ ] Fill remaining `.secrets/prod.env` keys: `PQC_KEYS`, `SMTP_HOST/PORT/SECURE/USER/PASSWORD`, `PIX_KEY`, `PIX_TXID_PREFIX`, `PAYMENT_FALLBACK_PROVIDER`, `TIMEZONE`, `CLOUDFLARED_TOKEN`
+- [ ] Seal secrets: `./scripts/seal-secrets.sh` → commit `gitops/**/sealed-*.yaml`
+- [ ] Cloudflare: create remote-managed tunnel → token into `CLOUDFLARED_TOKEN` (re-seal); ingress `*.DOMAIN → http://traefik.kube-system.svc.cluster.local:80`
+- [ ] Set PROD_DOMAIN in the 3 documented places + `DOMAIN_NAME` in prod.env
+- [ ] Zot reachability: `kubectl -n addons get pod -l app=zot` Ready
+
+## Phase D — first release (end-to-end proof)
+
+- [ ] Cut `production` branch in oca_wl from the SESI-simplified state
+- [ ] Push `production` → CI matrix green → Nixpacks builds → Trivy → crane push (SSH tunnel) → bot PR auto-merges
+- [ ] Argo CD first sync: Postgres up → migration hook (wave 1) → Rollout Green on preview
+- [ ] Gates pass (smoke / image-scan / release-policy) → rollout PAUSES
+- [ ] Authorize: `./scripts/promote.sh` (review gates, type YES) → cutover
+- [ ] Verify public path: `curl -s https://DOMAIN/api/status` (+ tenant Host header)
+- [ ] Second release exercises the real Blue→Green swap + `./scripts/rollback.sh` drill
+
+## Phase E — day-2 hardening + go-live
+
+- [ ] Backup CronJob verified + one **restore drill** from the encrypted artifact
+- [ ] Readiness checklist: `docs/production-readiness-checklist.md` (all boxes)
+- [ ] DNS/Cloudflare cutover plan + rollback plan recorded
+- [ ] Implement gap-analysis test suites (priority: backend G-2/G-5/G-6, then frontend) — `docs/test-coverage-and-gaps.md`
+- [ ] Optional CI gates: bundle-size budget, coverage threshold, Playwright E2E smoke (staging)
+- [ ] Optional upgrades (deliberately OFF for light prod): Argo CD web UI, Prometheus/Grafana, Harbor
+
+## Blocked on / awaiting user
+
+| Item | Needed from user |
+|---|---|
+| Runner registration | runner token |
+| Branch protection | repo-admin PAT (or console) |
+| `gh` install | approval |
+| Prod bootstrap | instance IP + go-ahead |
+| GitHub pushes | approval |
+| Cloudflare tunnel | tunnel token |
+| SMTP/PIX/PQC values | provider credentials |
+
+## Decisions locked (context)
+
+- Prod = existing OCI instance in **Brazil** (`sa-saopaulo-1`); staging stays in AU
+- Registry = **self-hosted Zot** on prod (hostNetwork :5000, private-by-network, no credentials)
+- Argo = **core mode** (light); promotion = **manual authorization** (`promote.sh`)
+- Images = amd64 (runner is arm64 → buildx + binfmt emulation in CI)
+- Access = SSH-only; kube API + registry push ride tunnels; no inbound ports beyond 22
+- Tests = full matrix blocks release; 27 backend / 61 frontend / 20 E2E new cases scoped
