@@ -37,29 +37,25 @@ A2. Secrets file: `.secrets/prod.env` prepared from `.env.onprem` (34 keys);
 A3. oca_wl repo: branch `feat/ci-cd-workflow` already carries the pipeline
     (`oca-wl-build-production.yml`), `server/nixpacks.toml`, `Dockerfile.nginx`
     (local commit, not pushed).
-A4. GitHub runner (pending your approval — register when ready):
-    run it as a **container** (keeps the host clean, no systemd service):
+A4. GitHub runner (containerized — keeps the host clean):
 
     ```bash
-    cd ~/.actions-runner
-    docker run -d --restart unless-stopped --name andira-runner \
-      -v ~/.actions-runner:/home/runner \
-      -v /var/run/docker.sock:/var/run/docker.sock \
-      -v ~/.ssh:/home/runner/.ssh:ro \
-      -e REPO_URL=https://github.com/vaisol/oca_wl \
-      -e RUNNER_NAME=andira-staging \
-      -e LABELS=self-hosted,linux,andira \
-      -e RUNNER_TOKEN=<token from GitHub Settings → Actions → Runners> \
-      -e RUNNER_WORKDIR=/tmp/runner \
-      myoung34/docker-github-actions-runner:latest
+    # token from GitHub Settings → Actions → Runners → New self-hosted runner
+    RUNNER_TOKEN=<token> ./scripts/setup-runner.sh
+    docker logs -f andira-staging        # verify "Running the runner"
     ```
-    Needs: docker socket, the prod SSH key readable by the runner user
-    (workflow uses `~/.ssh/REDACTED` for the Zot tunnel), egress to GitHub.
-A5. GitHub repo secrets on oca_wl (Settings → Secrets → Actions):
-    `PROD_IP`, `DEPLOY_TOKEN` (contents:write + PR:write on vaisol/andira_cicd),
-    `VITE_API_URL`, `VITE_BASE_DOMAIN`, `VITE_STRIPE_PUBLIC_KEY`,
-    `TENANT_SLUGS`, `ADMIN_PASSWORD`.
-A6. Branch protection on `production`: require PR + review before merge.
+A5. GitHub configuration — one-shot script (needs `gh` + repo-admin token):
+
+    ```bash
+    GH_TOKEN=<repo-admin PAT> ./scripts/setup-github-protection.sh
+    ```
+    It sets: `production` branch protection (PR + 1 review + required checks
+    `test-server`, `test-client`, `migration-idempotency`, `secret-scan`,
+    admins can't bypass) and creates the `production` environment. Then in
+    the UI: add `DEPLOY_TOKEN` + `PROD_IP` to the **environment** (with
+    required reviewers) and `VITE_*`, `TENANT_SLUGS`, `ADMIN_PASSWORD` as
+    **repo secrets**. Full rules + rotation cadence:
+    `docs/secrets-best-practices.md`.
 
 ## Phase B — prod instance (light stack)
 

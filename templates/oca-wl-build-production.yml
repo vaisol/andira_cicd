@@ -16,11 +16,13 @@
 #      sql/ migration files + release metadata → Argo CD auto-syncs and the
 #      Blue-Green promotion gates run in-cluster.
 #
-# Required GitHub secrets:
-#   PROD_IP        (public IP of the prod OCI instance, for the SSH tunnel)
-#   DEPLOY_TOKEN   (gh token with contents+PR scope on vaisol/andira_cicd)
+# Required GitHub secrets (repo-level, used by the PR matrix):
 #   VITE_API_URL, VITE_BASE_DOMAIN, VITE_STRIPE_PUBLIC_KEY
 #   TENANT_SLUGS, ADMIN_PASSWORD (migration idempotency job)
+# Required GitHub environment "production" (with required reviewers —
+# release-sensitive secrets live ONLY there):
+#   PROD_IP        (public IP of the prod OCI instance, for the SSH tunnel)
+#   DEPLOY_TOKEN   (gh token with contents+PR scope on vaisol/andira_cicd)
 # Required self-hosted runner labels: [self-hosted, linux, andira]
 #   (registered on the staging host; needs docker + buildx + the prod SSH
 #    key in ~/.ssh/REDACTED authorized on the prod instance)
@@ -30,6 +32,8 @@ name: oca-wl production release
 on:
   push:
     branches: [production]
+  pull_request:
+    branches: [production]   # pre-merge gate: matrix runs on PRs too
   workflow_dispatch:
     inputs:
       guardrail_policy_version:
@@ -152,7 +156,9 @@ jobs:
 
   build-and-release:
     needs: [test-server, test-client, migration-idempotency, secret-scan]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
     runs-on: [self-hosted, linux, andira]
+    environment: production   # required reviewers on the release secrets
     env:
       SHA: ${{ github.sha }}
       VITE_API_URL: ${{ secrets.VITE_API_URL }}
