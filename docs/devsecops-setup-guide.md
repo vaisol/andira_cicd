@@ -37,13 +37,16 @@ A2. Secrets file: `.secrets/prod.env` prepared from `.env.onprem` (34 keys);
 A3. oca_wl repo: branch `feat/ci-cd-workflow` already carries the pipeline
     (`oca-wl-build-production.yml`), `server/nixpacks.toml`, `Dockerfile.nginx`
     (local commit, not pushed).
-A4. GitHub runner (containerized — keeps the host clean):
+A4. GitHub runner — NATIVE (chosen path, registered by the owner):
 
     ```bash
-    # token from GitHub Settings → Actions → Runners → New self-hosted runner
-    RUNNER_TOKEN=<token> ./scripts/setup-runner.sh
-    docker logs -f andira-staging        # verify "Running the runner"
+    # in the runner bundle dir, after download from GitHub:
+    ./config.sh --url https://github.com/vaisol/oca_wl --token <TOKEN> \
+        --labels self-hosted,linux,andira --name andira-staging
+    sudo ./svc.sh install && sudo ./svc.sh start   # systemd service, survives reboots
     ```
+    The labels MUST match the pipeline's `runs-on: [self-hosted, linux, andira]`.
+    Containerized alternative: `RUNNER_TOKEN=<token> ./scripts/setup-runner.sh`.
 A5. GitHub configuration — one-shot script (needs `gh` + repo-admin token):
 
     ```bash
