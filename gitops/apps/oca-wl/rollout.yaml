@@ -2,8 +2,10 @@
 #
 # Flow per sync: new ReplicaSet (Green) is created and exposed ONLY on
 # oca-wl-preview; prePromotionAnalysis runs smoke + Trivy image scan +
-# release-policy against the preview; on success traffic is cut over by
-# flipping the oca-wl-active selector. Blue stays scaled up for
+# release-policy against the preview; when they pass the rollout PAUSES and
+# waits for explicit human authorization (scripts/promote.sh →
+# `kubectl argo rollouts promote oca-wl`) before flipping the active
+# selector — Argo asks, the operator approves. Blue stays scaled up for
 # scaleDownDelaySeconds (5 min) so `kubectl argo rollouts undo oca-wl` is an
 # instant rollback. A failing prePromotionAnalysis aborts the rollout —
 # production traffic never moves.
@@ -27,7 +29,7 @@ spec:
     blueGreen:
       activeService: oca-wl-active
       previewService: oca-wl-preview
-      autoPromotionEnabled: true
+      autoPromotionEnabled: false
       scaleDownDelaySeconds: 300
       prePromotionAnalysis:
         templates:

@@ -165,27 +165,28 @@ jobs:
           OCIR_USERNAME: ${{ secrets.OCIR_USERNAME }}
           OCIR_AUTH_TOKEN: ${{ secrets.OCIR_AUTH_TOKEN }}
 
-      - name: Install Nixpacks (pinned v1.41.0)
+      - name: Enable amd64 emulation (runner is arm64; prod images are amd64)
+        run: docker run --privileged --rm tonistiigi/binfmt --install amd64
+
+      - name: Install Nixpacks (pinned v1.41.0, host-arch binary)
         run: |
+          case "$(uname -m)" in
+            aarch64|arm64) ASSET=nixpacks-v1.41.0-aarch64-unknown-linux-musl.tar.gz ;;
+            *)             ASSET=nixpacks-v1.41.0-x86_64-unknown-linux-gnu.tar.gz ;;
+          esac
           curl -sfL -o /tmp/nixpacks.tar.gz \
-            https://github.com/railwayapp/nixpacks/releases/download/v1.41.0/nixpacks-v1.41.0-x86_64-unknown-linux-gnu.tar.gz
+            "https://github.com/railwayapp/nixpacks/releases/download/v1.41.0/$ASSET"
           tar xzf /tmp/nixpacks.tar.gz -C /tmp
           sudo install -m 0755 /tmp/nixpacks /usr/local/bin/nixpacks
 
-      - name: Build server image (deterministic, Nixpacks)
-        run: nixpacks build server --name "$REG/andira/oca-server" --tag "$SHA"
+      - name: Build server image (deterministic, Nixpacks, amd64)
+        run: nixpacks build server --platform linux/amd64 --name "$REG/andira/oca-server" --tag "$SHA"
 
-      - name: Build client SPA + nginx image
+      - name: Build client SPA + nginx image (amd64)
         run: |
           (cd client && npm ci && npm run build)
-          docker build -f Dockerfile.nginx -t "$REG/andira/oca-nginx:$SHA" client
-
-      - name: Trivy gate (CI-side) — CRITICAL/HIGH blocks release
-        run: |
-          for img in "$REG/andira/oca-server:$SHA" "$REG/andira/oca-nginx:$SHA"; do
-            docker run --rm aquasec/trivy:0.76.2 image --scanners vuln \
-              --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$img"
-          done
+          docker buildx build --platform linux/amd64 --load \
+            -f Dockerfile.nginx -t "$REG/andira/oca-nginx:$SHA" client
 
       - name: Push images and capture immutable digests
         run: |
@@ -193,6 +194,16 @@ jobs:
           docker push "$REG/andira/oca-nginx:$SHA"
           echo "SERVER_DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$REG/andira/oca-server:$SHA" | sed 's/.*@//')" >> "$GITHUB_ENV"
           echo "NGINX_DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$REG/andira/oca-nginx:$SHA" | sed 's/.*@//')" >> "$GITHUB_ENV"
+
+      - name: Trivy gate (CI-side, registry scan) — CRITICAL/HIGH blocks release
+        env:
+          TRIVY_USERNAME: ${{ secrets.OCIR_USERNAME }}
+          TRIVY_PASSWORD: ${{ secrets.OCIR_AUTH_TOKEN }}
+        run: |
+          for img in "$REG/andira/oca-server@$SERVER_DIGEST" "$REG/andira/oca-nginx@$NGINX_DIGEST"; do
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD aquasec/trivy:0.76.2 image \
+              --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$img"
+          done
 
       - name: Update GitOps repo (andira_cicd) — bot PR + auto-merge
         env:

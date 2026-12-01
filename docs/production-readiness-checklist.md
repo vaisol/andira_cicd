@@ -58,8 +58,9 @@
       backend +27 cases, frontend +61, E2E +20, activated integration +8
 - [ ] Trivy CI gate + cluster promotion gate both exercised (introduce a test
       CRITICAL image once in staging)
-- [ ] Bot PR → Argo CD sync → Blue-Green cutover observed end-to-end once in a
-      dry run (verify promotion analysis logs)
+- [ ] Bot PR → Argo CD sync → Blue-Green promotion drill done end-to-end once:
+      gates pass → rollout PAUSES → `scripts/promote.sh` authorizes cutover
+      (verify analysis logs + the human confirmation step)
 
 ## Guardrails / policies
 

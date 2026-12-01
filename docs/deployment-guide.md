@@ -59,9 +59,12 @@
    - Argo Rollouts runs prePromotionAnalysis against Green:
      smoke-tests → image-scan (Trivy) → release-policy (approval + min policy
      versions). **Any failure aborts the rollout; Blue keeps 100% traffic.**
-   - on pass: active-Service selector flips → cutover; postPromotionAnalysis
-     smoke re-checks the live path.
-5. Rollback: `scripts/rollback.sh` (`kubectl argo rollouts undo oca-wl`) —
+5. **Authorization gate**: with `autoPromotionEnabled: false`, Argo Rollouts
+   PAUSES after the gates pass and waits for a human: `./scripts/promote.sh`
+   (shows gate results + Blue/Green diff, requires typing YES) runs
+   `kubectl argo rollouts promote oca-wl` → active-Service selector flips →
+   cutover; postPromotionAnalysis smoke re-checks the live path.
+6. Rollback: `scripts/rollback.sh` (`kubectl argo rollouts undo oca-wl`) —
    instant flip back to the previous ReplicaSet while it is still warm.
 
 ## 3. Bootstrap (new prod instance)
@@ -114,6 +117,41 @@ approval required). To bring the instance under Terraform later:
 `gitops/apps/oca-wl/release-metadata.yaml → hostname`,
 `gitops/apps/oca-wl/ingress.yaml → hosts` (and `DOMAIN_NAME` in
 `.secrets/prod.env`).
+
+## 7. Manual access configuration — GitHub ↔ prod instance
+
+Everything that needs a manual, one-time wiring:
+
+| Piece | Where | What to configure |
+|---|---|---|
+| **SSH keys (this host → prod)** | prod instance | `~/.ssh/REDACTED.pub` of the staging host in the instance's SSH keys (console → instance → Edit → SSH keys). Used by `bootstrap-existing.sh` and the `kube-tunnel.sh` port-forward; the kube API needs NO inbound rule. |
+| **GitHub hook → CI trigger** | oca_wl repo | No webhook to configure — GitHub Actions sees the `push` event natively. The workflow (`templates/oca-wl-build-production.yml`) triggers on `push: branches: [production]`; push to `production` = release request. |
+| **Self-hosted runner** | staging host + oca_wl repo | Register the Actions runner (Settings → Actions → Runners → New self-hosted runner) with labels `[self-hosted, linux, andira]`; it runs the Nixpacks/nginx builds and the bot-PR step. Requires: docker + buildx + `tonistiigi/binfmt` (amd64 emulation — the workflow installs it per run) + `gh` CLI + network egress to OCIR and GitHub. |
+| **Deploy token (bot PR)** | oca_wl repo secrets | `DEPLOY_TOKEN`: fine-grained PAT with `contents:write` + `pull-requests:write` on `vaisol/andira_cicd` — the release pipeline opens the digest-pin PR and auto-merges it. |
+| **OCIR credentials (CI)** | oca_wl repo secrets | `OCIR_USERNAME` = `<tenancy-namespace>/<oci-user>` (e.g. `sd9npwdrjhz9/andira-bot`), `OCIR_AUTH_TOKEN` = OCI auth token (Console → Identity → Users → your user → Auth tokens). |
+| **Argo CD → GitHub read** | prod cluster | `GITHUB_TOKEN` env when running the bootstrap — stored as a repo-credential Secret in the argocd namespace (`contents:read` on andira_cicd). |
+| **VITE_* build-time vars** | oca_wl repo secrets | `VITE_API_URL` (https://PROD_DOMAIN), `VITE_BASE_DOMAIN`, `VITE_STRIPE_PUBLIC_KEY` — baked into the SPA at build time. |
+| **Cloudflare Tunnel** | CF dashboard + `.secrets/prod.env` | Remote-managed tunnel token → `CLOUDFLARED_TOKEN` (sealed); ingress `*.DOMAIN → http://traefik.kube-system.svc.cluster.local:80`. |
+
+## 8. DevSecOps flow — where humans and machines act
+
+1. **Dev**: commits to a feature branch on oca_wl; PR into `production` with
+   required review (branch protection) — the PR review is approval #1.
+2. **CI (machine)**: on merge, the full test matrix runs — server typecheck +
+   unit + 3 DB-integration files, client lint + typecheck + vitest + build,
+   2× migration idempotency, secret scan. Any red = release blocked, nothing
+   built.
+3. **Build (machine)**: Nixpacks amd64 builds → OCIR digests → Trivy gate →
+   bot PR to andira_cicd (approval #1 is stamped as `release_approved: "true"`).
+4. **GitOps (machine)**: Argo CD syncs prod — migrations run (wave 1), Green
+   starts on the preview service only.
+5. **Gates (machine)**: prePromotionAnalysis — smoke, image scan, release
+   policy. Failure = automatic abort, Blue untouched.
+6. **Authorization (human)**: rollout PAUSES; operator reviews
+   (`./scripts/promote.sh` shows gates + Blue/Green diff) and authorizes the
+   cutover — approval #2, the Argo "ask".
+7. **Verify (machine)**: postPromotionAnalysis smoke; Blue warm 5 min for
+   instant `rollback.sh`.
 
 ## 4. Verification gates (summary)
 
