@@ -14,7 +14,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SECRETS_DIR="$REPO_ROOT/.secrets"
 INSTANCE_ENV="$SECRETS_DIR/prod-instance.env"
 SSH_USER="${SSH_USER:-ubuntu}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/REDACTED}"
+SSH_KEY="${SSH_KEY:-}"
+[ -n "$SSH_KEY" ] || { echo "SSH_KEY unset — set it to the path of the authorized private key"; exit 1; }
 MATCH="ssh .* -L 6443:127.0.0.1:6443"
 
 if [ -f "$INSTANCE_ENV" ]; then

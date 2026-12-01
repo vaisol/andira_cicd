@@ -7,10 +7,10 @@
 #   RUNNER_TOKEN=<token from GitHub Settings → Actions → Runners → New>
 #   OWNER=vaisol REPO=oca_wl ./scripts/setup-runner.sh
 #
-# The container gets: the docker socket (Nixpacks/buildx/Trivy), the SSH key
-# read-only (the workflow's crane push tunnels through the prod instance),
-# and a scratch workdir. Labels: self-hosted,linux,andira (matches the
-# pipeline's runs-on).
+# The container gets: the docker socket (Nixpacks/buildx/Trivy) and a scratch
+# workdir. The prod SSH key is NOT mounted — the pipeline reads it from the
+# `SSH_KEY` environment secret at release time (never a file on disk).
+# Labels: self-hosted,linux,andira (matches the pipeline's runs-on).
 # ───────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
@@ -23,7 +23,6 @@ RUNNER_IMAGE="myoung34/docker-github-actions-runner:latest"
 
 command -v docker >/dev/null || { echo "docker not installed"; exit 1; }
 [ -n "$RUNNER_TOKEN" ] || { echo "RUNNER_TOKEN unset — get one from GitHub Settings → Actions → Runners → New self-hosted runner"; exit 1; }
-[ -f "$HOME/.ssh/REDACTED" ] || { echo "missing ~/.ssh/REDACTED (needed for the prod SSH tunnel)"; exit 1; }
 
 mkdir -p "$RUNNER_DIR" && chmod 700 "$RUNNER_DIR"
 
@@ -31,7 +30,6 @@ docker rm -f "$RUNNER_NAME" >/dev/null 2>&1 || true
 docker run -d --restart unless-stopped --name "$RUNNER_NAME" \
   -v "$RUNNER_DIR:/home/runner" \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  -v "$HOME/.ssh:/home/runner/.ssh:ro" \
   -e REPO_URL="https://github.com/$OWNER/$REPO" \
   -e RUNNER_NAME="$RUNNER_NAME" \
   -e RUNNER_TOKEN="$RUNNER_TOKEN" \

@@ -30,7 +30,7 @@ EOF
 }
 
 SSH_USER="${SSH_USER:-ubuntu}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/REDACTED}"
+SSH_KEY="${SSH_KEY:-}"
 
 for arg in "$@"; do
   case "$arg" in
@@ -42,6 +42,9 @@ for arg in "$@"; do
     *) echo "unknown arg: $arg"; usage; exit 2 ;;
   esac
 done
+
+[ -n "$SSH_KEY" ] || { echo "SSH_KEY unset — pass --ssh-key PATH or set SSH_KEY env (path to the authorized private key)"; exit 1; }
+[ -f "$SSH_KEY" ] || { echo "ssh key not found: $SSH_KEY"; exit 1; }
 
 mkdir -p "$SECRETS_DIR"
 chmod 700 "$SECRETS_DIR"

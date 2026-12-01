@@ -29,8 +29,8 @@ cloudflared ≈ 0.03 · Postgres ≈ 0.5 · app Blue+Green (2×2 pods) ≈ 2.5 �
 ## Phase A — staging host (DevSecOps environment)
 
 A1. Tools (done on this host): `kubectl v1.37.2`, `kubeseal v0.41.2` in
-    `/usr/local/bin`; docker + buildx present; SSH key `~/.ssh/REDACTED`
-    is the key authorized on prod.
+    `/usr/local/bin`; docker + buildx present; an SSH keypair exists whose
+    public half is authorized on prod (path kept in the local ops runbook).
 A2. Secrets file: `.secrets/prod.env` prepared from `.env.onprem` (34 keys);
     fill the remaining ones later (PQC_KEYS, SMTP_*, PIX_KEY, PIX_TXID_PREFIX,
     PAYMENT_FALLBACK_PROVIDER, TIMEZONE, CLOUDFLARED_TOKEN).
@@ -58,20 +58,22 @@ A5. GitHub configuration — one-shot script (needs `gh` + repo-admin token):
     Pro/Team feature for private repos — on GitHub Free it is skipped, and
     enforcement comes from the workflow itself (`build-and-release` needs
     the full matrix green) plus PR review as a process control.
-    Then in the UI: add `DEPLOY_TOKEN` + `PROD_IP` to the **environment**
-    and `VITE_*`, `TENANT_SLUGS`, `ADMIN_PASSWORD` as **repo secrets**.
-    Full rules + rotation cadence: `docs/secrets-best-practices.md`.
+    Then in the UI: add `DEPLOY_TOKEN` + `PROD_IP` + `SSH_KEY` to the
+    **environment** and `VITE_*`, `TENANT_SLUGS`, `ADMIN_PASSWORD` as
+    **repo secrets**. Full rules + rotation cadence:
+    `docs/secrets-best-practices.md`.
 
 ## Phase B — prod instance (light stack)
 
-B1. Console → instance → Edit → SSH keys → add `~/.ssh/REDACTED.pub` of the
-    staging host. Confirm security list: egress 443/80/53/123; ingress SSH 22
-    only (from the staging host's IP).
+B1. Instance prerequisites (done out-of-band, see local ops runbook): SSH
+    access from this host, passwordless sudo, security list egress
+    443/80/53/123 and ingress SSH 22 only.
 B2. Run the bootstrap (installs k3s + Argo CD CORE + Rollouts + Sealed
     Secrets + the registries.yaml Zot mirror; ~10 min):
 
     ```bash
     GITHUB_TOKEN=<contents:read PAT on vaisol/andira_cicd> \
+      SSH_KEY=<path to the authorized private key> \
       ./scripts/bootstrap-existing.sh --ip <PROD_PUBLIC_IP>
     ```
 B3. Verify: `./scripts/kube-tunnel.sh up && kubectl get pods -A` — argocd

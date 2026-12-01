@@ -101,8 +101,7 @@ If the prod instance was created outside Terraform (console/CLI), use
 `scripts/bootstrap-existing.sh` instead of steps 3–4 above:
 
 ```bash
-GITHUB_TOKEN=… ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP> \
-    --ssh-key ~/.ssh/REDACTED --user ubuntu
+GITHUB_TOKEN=… SSH_KEY=<key path> ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP> --user ubuntu
 ```
 
 Requirements on that instance: Ubuntu 22.04/24.04, passwordless sudo for the
@@ -128,9 +127,9 @@ Everything that needs a manual, one-time wiring:
 
 | Piece | Where | What to configure |
 |---|---|---|
-| **SSH keys (this host → prod)** | prod instance | `~/.ssh/REDACTED.pub` of the staging host in the instance's SSH keys (console → instance → Edit → SSH keys). Used by `bootstrap-existing.sh` and the `kube-tunnel.sh` port-forward; the kube API needs NO inbound rule. |
+| **SSH keys (this host → prod)** | prod instance | The staging host's public key must be authorized on the instance and the private key path passed as `SSH_KEY` when running `bootstrap-existing.sh`/`kube-tunnel.sh`. Operational details (console steps, key location) live ONLY in the local, gitignored ops runbook. The kube API needs NO inbound rule. |
 | **GitHub hook → CI trigger** | oca_wl repo | No webhook to configure — GitHub Actions sees the `push` event natively. The workflow (`templates/oca-wl-build-production.yml`) triggers on `push: branches: [production]`; push to `production` = release request. |
-| **Self-hosted runner** | staging host + oca_wl repo | Register the Actions runner (Settings → Actions → Runners → New self-hosted runner) with labels `[self-hosted, linux, andira]`; it runs the Nixpacks/nginx builds, the crane push and the bot-PR step. Requires: docker + buildx + `tonistiigi/binfmt` (amd64 emulation — the workflow installs it per run) + `gh` CLI, the prod SSH key at `~/.ssh/REDACTED` (authorized on prod), and egress to GitHub. |
+| **Self-hosted runner** | staging host + oca_wl repo | Register the Actions runner (Settings → Actions → Runners → New self-hosted runner) with labels `[self-hosted, linux, andira]`; it runs the Nixpacks/nginx builds, the crane push and the bot-PR step. Requires: docker + buildx + `gh` CLI and egress to GitHub. The prod SSH key is delivered as the `SSH_KEY` environment secret at release time — never mounted or copied on the runner. |
 | **Deploy token (bot PR)** | oca_wl repo secrets | `DEPLOY_TOKEN`: fine-grained PAT with `contents:write` + `pull-requests:write` on `vaisol/andira_cicd` — the release pipeline opens the digest-pin PR and auto-merges it. |
 | **Prod Zot push route (CI)** | oca_wl repo secrets | `PROD_IP` = the prod instance's public IP — the workflow opens an SSH tunnel to the node's Zot (port 5000 stays closed to the world; only SSH 22 is reachable). |
 | **Argo CD → GitHub read** | prod cluster | `GITHUB_TOKEN` env when running the bootstrap — stored as a repo-credential Secret in the argocd namespace (`contents:read` on andira_cicd). |

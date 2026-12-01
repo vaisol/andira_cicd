@@ -22,10 +22,11 @@
 # Required GitHub environment "production" (with required reviewers —
 # release-sensitive secrets live ONLY there):
 #   PROD_IP        (public IP of the prod OCI instance, for the SSH tunnel)
+#   SSH_KEY        (private SSH key authorized on the prod instance — used
+#                   via a temp file; never stored in the repo)
 #   DEPLOY_TOKEN   (gh token with contents+PR scope on vaisol/andira_cicd)
 # Required self-hosted runner labels: [self-hosted, linux, andira]
-#   (registered on the staging host; needs docker + buildx + the prod SSH
-#    key in ~/.ssh/REDACTED authorized on the prod instance)
+#   (registered on the staging host; needs docker + buildx)
 # ───────────────────────────────────────────────────────────────────────
 name: oca-wl production release
 
@@ -209,11 +210,18 @@ jobs:
           tar xzf /tmp/crane.tar.gz -C /tmp crane
           sudo install -m 0755 /tmp/crane /usr/local/bin/crane
 
+      - name: Prepare SSH key (from environment secret — never in the repo)
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh_key"
+          chmod 600 "$RUNNER_TEMP/ssh_key"
+
       - name: Open SSH tunnel to prod Zot (registry stays private, no inbound ports)
         env:
           PROD_IP: ${{ secrets.PROD_IP }}
         run: |
-          ssh -i ~/.ssh/REDACTED -o StrictHostKeyChecking=accept-new \
+          ssh -i "$RUNNER_TEMP/ssh_key" -o StrictHostKeyChecking=accept-new \
             -fN -L 5000:127.0.0.1:5000 "ubuntu@$PROD_IP"
           sleep 2
 

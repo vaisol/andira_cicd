@@ -34,13 +34,15 @@
 
 ## Phase B — production instance (light stack, Brazil)
 
-- [x] Prod details: IP `147.15.111.112`, Ubuntu 24.04.5 LTS, **aarch64** (2 vCPU / 11 GiB / 191G free)
-- [x] SSH key `~/.ssh/REDACTED` on the instance + verified (sudo NOPASSWD OK, DNS OK)
+- [x] Prod details: public IP + Ubuntu 24.04.5 LTS recorded in `.secrets/prod-instance.env`
+      (gitignored — never in commits); **aarch64** (2 vCPU / 11 GiB / 191G free)
+- [x] SSH key authorized on the instance + verified (sudo NOPASSWD OK, DNS OK) —
+      key path lives only in the local ops runbook (gitignored)
 - [ ] Security list egress: **TCP 443/80 currently BLOCKED** (curl 000) — user must add; ingress 22 already OK
 - [ ] Create `GITHUB_TOKEN` PAT (fine-grained, Contents **read-only** on vaisol/andira_cicd)
       — Argo CD repo credential on the cluster (bootstrap uses it in post-bootstrap.sh)
 - [ ] Bootstrap (installs k3s, Argo CD core, Rollouts, Sealed Secrets, Zot mirror config):
-      `GITHUB_TOKEN=<PAT> ./scripts/bootstrap-existing.sh --ip 147.15.111.112 --ssh-key ~/.ssh/REDACTED` — approval: user
+      `GITHUB_TOKEN=<PAT> SSH_KEY=<key path> ./scripts/bootstrap-existing.sh --ip <prod IP>` — approval: user
 - [ ] Verify cluster: `./scripts/kube-tunnel.sh up && kubectl get pods -A` (all Running)
 - [ ] Verify Argo CD: `kubectl -n argocd get application root` → Synced
 
@@ -96,5 +98,6 @@
 - Registry = **self-hosted Zot** on prod (hostNetwork :5000, private-by-network, no credentials)
 - Argo = **core mode** (light); promotion = **manual authorization** (`promote.sh`)
 - Images = arm64 (prod + runner both aarch64 — no emulation)
-- Access = SSH-only (key `~/.ssh/REDACTED`); kube API + registry push ride tunnels; no inbound ports beyond 22
+- Access = SSH-only (key location kept out-of-band, local runbook only); kube API + registry
+  push ride tunnels; no inbound ports beyond 22
 - Tests = full matrix blocks release; 27 backend / 61 frontend / 20 E2E new cases scoped

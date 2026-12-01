@@ -15,7 +15,7 @@
 #
 # Usage:
 #   ./scripts/bootstrap-existing.sh --ip <PUBLIC_IP> \
-#       [--ssh-key ~/.ssh/REDACTED] [--user ubuntu] [--token <k3s-token>]
+#       [--ssh-key PATH] [--user ubuntu] [--token <k3s-token>]
 #   GITHUB_TOKEN=… ./scripts/bootstrap-existing.sh --ip <IP>   (repo creds)
 #
 # NOTE: this installs cluster services on the target instance — run only
@@ -28,7 +28,7 @@ SECRETS_DIR="$REPO_ROOT/.secrets"
 KUBECONFIG="$SECRETS_DIR/kubeconfig-prod.yaml"
 TPL="$REPO_ROOT/terraform/remote-bootstrap.sh.tpl"
 SSH_USER="${SSH_USER:-ubuntu}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/REDACTED}"
+SSH_KEY="${SSH_KEY:-}"
 IP=""
 TOKEN=""
 
@@ -49,6 +49,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$IP" ] || { usage; exit 2; }
+[ -n "$SSH_KEY" ] || { echo "SSH_KEY unset — pass --ssh-key PATH or set SSH_KEY env (path to the authorized private key)"; exit 1; }
 [ -f "$SSH_KEY" ] || { echo "ssh key not found: $SSH_KEY"; exit 1; }
 [ -f "$TPL" ] || { echo "missing $TPL"; exit 1; }
 [ -z "$TOKEN" ] && TOKEN="$(openssl rand -hex 24)"
