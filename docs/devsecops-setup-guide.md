@@ -52,13 +52,15 @@ A5. GitHub configuration — one-shot script (needs `gh` + repo-admin token):
     ```bash
     GH_TOKEN=<repo-admin PAT> ./scripts/setup-github-protection.sh
     ```
-    It sets: `production` branch protection (PR + 1 review + required checks
-    `test-server`, `test-client`, `migration-idempotency`, `secret-scan`,
-    admins can't bypass) and creates the `production` environment. Then in
-    the UI: add `DEPLOY_TOKEN` + `PROD_IP` to the **environment** (with
-    required reviewers) and `VITE_*`, `TENANT_SLUGS`, `ADMIN_PASSWORD` as
-    **repo secrets**. Full rules + rotation cadence:
-    `docs/secrets-best-practices.md`.
+    It creates the `production` environment with a **deployment branch
+    policy** (its secrets are usable by the `production` branch only) and
+    attempts `production` branch protection. NOTE: branch protection is a
+    Pro/Team feature for private repos — on GitHub Free it is skipped, and
+    enforcement comes from the workflow itself (`build-and-release` needs
+    the full matrix green) plus PR review as a process control.
+    Then in the UI: add `DEPLOY_TOKEN` + `PROD_IP` to the **environment**
+    and `VITE_*`, `TENANT_SLUGS`, `ADMIN_PASSWORD` as **repo secrets**.
+    Full rules + rotation cadence: `docs/secrets-best-practices.md`.
 
 ## Phase B — prod instance (light stack)
 

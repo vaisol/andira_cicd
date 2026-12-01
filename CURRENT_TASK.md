@@ -17,7 +17,12 @@
 - [x] Self-hosted Zot registry on prod (no cloud registry; crane push over SSH tunnel)
 - [x] Argo CD CORE mode (light prod: no UI/redis); SSH-tunnel-only cluster access
 - [x] Docs: setup guide, secrets best practices, deployment guide, rollback runbook, readiness checklist, test-gap report
-- [ ] Install `gh` on this host (needed for the protection script) — approval: user
+- [x] Install `gh` (2.106.0) + auth as vaisol (PAT, scopes read:org/repo)
+- [x] Environment `production` created + **deployment branch policy** (secrets usable by
+      `production` branch only — works on GitHub Free)
+- [x] Branch protection on `production`: ATTEMPTED — **paywalled on GitHub Free** (private repo,
+      needs Pro/Team). Active enforcement instead: release job `needs:` the full matrix
+      (test-server/test-client/migration-idempotency/secret-scan) + PR review as process control
 - [ ] Register the containerized runner: get token (GitHub → oca_wl → Settings → Actions → Runners → New) then:
       `RUNNER_TOKEN=<token> ./scripts/setup-runner.sh` — approval: user
       (NATIVE runner is the chosen path instead — see setup guide note; keep this as fallback)
