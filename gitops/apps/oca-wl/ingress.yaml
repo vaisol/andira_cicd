@@ -15,7 +15,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "3"
 spec:
   rules:
-    - host: "*.oca.example.com"
+    - host: "*.onlinecertifiedagreement.com"
       http:
         paths:
           - path: /
@@ -25,7 +25,7 @@ spec:
                 name: oca-wl-active
                 port:
                   number: 80
-    - host: "oca.example.com"
+    - host: "onlinecertifiedagreement.com"
       http:
         paths:
           - path: /
