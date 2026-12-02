@@ -250,8 +250,8 @@ jobs:
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           p = "gitops/apps/oca-wl/kustomization.yaml"
           s = open(p).read()
-          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-server\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + srv, s)
-          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-nginx\n\s+newDigest: )sha256:[0-9a-f]+", r"\g<1>" + ngx, s)
+          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-server\n\s+digest: )sha256:[0-9a-f]+", r"\g<1>" + srv, s)
+          s = re.sub(r"(name: zot\.addons\.svc\.cluster\.local:5000/andira/oca-nginx\n\s+digest: )sha256:[0-9a-f]+", r"\g<1>" + ngx, s)
           open(p, "w").write(s)
           p = "gitops/apps/oca-wl/release-metadata.yaml"
           s = open(p).read()
