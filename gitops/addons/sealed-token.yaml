@@ -1,8 +1,4 @@
-# PLACEHOLDER — replace with the output of scripts/seal-secrets.sh.
-# The script encrypts the Cloudflare Tunnel token against the prod cluster's
-# Sealed Secrets cert and overwrites this file:
-#   kubeseal --format yaml --controller-namespace kube-system \
-#     --controller-name sealed-secrets-controller < secret.yaml
+---
 apiVersion: bitnami.com/v1alpha1
 kind: SealedSecret
 metadata:
@@ -10,9 +6,8 @@ metadata:
   namespace: addons
 spec:
   encryptedData:
-    token: ""
+    token: AgCqd4/+MgrbDxb51o+50pXBpLDk1wy5xixsALlmbsbmTjJJwbxqBD9U0G0nP0+ZpPek6piTmkeyeR/Pey/osRJkXQQfVeGg9ObRp3JC/CZ7NCTKvSGSb5iwtL/KCAgz8SQnSpJEhluaHC3uWpDzfDfkAJcaXJvURvx8heVcobTnp8vhkfMhI1uzeFcMFXkuuCl4STn8Bm7uZwd9FsLMq3AVYZ++1ucPBl9hVHb6yTytpeStzCv9BY8cVr1C2ioMemTHrHWO+yf06UaPKZZo/QaZK7tE/7EULFQhkORGp6ZYDgWECC1Emwe4nSViDe7XdnlEeZou02mSBlL2WlE9NRnXL95C4xFl2L8ecu0F+W4WXeNXgXFQfscBpEnBXjMVwrD7TdH+1k1S6HEc7EeDZBXdBn4v7N8jl6U/+1ehxyjGNQdEQrlNvxYJbdMEJLpv/4/Q113iYJNHXjL/HXfcMfP9MzBNIFt06GjgiQSYvGYWDKLcpt5wKGDn7PuBLH/CUDV18LV1rUZv/3ctT5nNtp/3Wc0XJ2Aq+Bxu1Ev55Ibf8q1yVpnKq2P47DR/qNLa3BVVRosbCmJ7BuXG5436roqfALPvCZ5Mu+BoOrBgOcVNcaNJodTI5INpb92QE8LwgLmnrIbckgyx+pw9L7NNrmM5vNg9tnyHgzHYr3t0PtIS9tqBfstKDAzhugAxRAFrUshC+mm9Stt12isGa1wvMYrY8lq/mvmi9zk+yg1amqfYCAM8q2drdvJ9QVRVKdD7/KHLTTSf6rstZr8ohtoH2SGrqK6wa50VmeR1ay/+fhD8CQVtUJr9lzqaH6PiUVsQiyYbEeoczdHeWAhHW5tqC5eK2H4pc1qwoF1a39l8T3vwWxM83tdBQSDv5aFwwql5F4Tew6V6L07wPzAeN+lAnrh2RP+qG0xmbVtU1oSU4B1e7vauqixgzGfw
   template:
     metadata:
       name: cloudflared-token
       namespace: addons
-    type: Opaque
