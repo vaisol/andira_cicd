@@ -1,0 +1,32 @@
+# Active/preview Services. Argo Rollouts manages their selectors
+# (rollouts-pod-template-hash) at promotion time; keep the base selector
+# static. oca-wl-active = production traffic, oca-wl-preview = Green gate.
+apiVersion: v1
+kind: Service
+metadata:
+  name: oca-wl-active
+  namespace: oca-wl
+  labels:
+    app: oca-wl
+spec:
+  selector:
+    app: oca-wl
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oca-wl-preview
+  namespace: oca-wl
+  labels:
+    app: oca-wl
+spec:
+  selector:
+    app: oca-wl
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

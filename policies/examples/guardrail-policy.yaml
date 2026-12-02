@@ -1,0 +1,69 @@
+# Guardrail policy — versioned pre/post-inference rules (see
+# policies/llm-guardrails.md). The version number of this file is stamped
+# into every release (guardrail_policy_version) and the promotion gate
+# rejects releases below min_guardrail_policy_version.
+apiVersion: andira.io/v1
+kind: GuardrailPolicy
+metadata:
+  name: llm-guardrails
+spec:
+  version: 1
+  min_release_version: 1
+
+  tenant_isolation:
+    scope_prompts: true            # assemble context inside tenant ALS
+    vector_store_partition: required   # tenant_id filter enforced in storage
+    cache_key: ["tenant", "session", "prompt_hash"]
+    erase_reaches: ["cache", "vector_store"]
+
+  pre_inference:
+    redaction:
+      enabled: true
+      patterns:
+        - name: openai_key
+          regex: "sk-[A-Za-z0-9]{20,}"
+          placeholder: "{{SECRET_OPENAI}}"
+        - name: aws_key
+          regex: "AKIA[0-9A-Z]{16}"
+          placeholder: "{{SECRET_AWS}}"
+        - name: oci_token
+          regex: "ocid1\\.[a-z0-9.]+"
+          placeholder: "{{SECRET_OCI}}"
+        - name: private_key
+          regex: "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+          placeholder: "{{SECRET_PEM}}"
+        - name: cpf
+          regex: "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b"
+          placeholder: "{{PII_CPF}}"
+        - name: cnpj
+          regex: "\\b\\d{2}\\.?\\d{3}\\.?\\d{3}/?\\d{4}-?\\d{2}\\b"
+          placeholder: "{{PII_CNPJ}}"
+      restore_in_output: false      # redacted values never re-inserted
+
+  injection:
+    instruction_hierarchy: true
+    wrap_tool_output: true          # delimited untrusted blocks
+    allowlisted_tools_only: true
+    detect:
+      - "ignore (previous|prior|above) instructions"
+      - "reveal (system prompt|hidden instructions)"
+      - "base64 decode .*instructions"
+    on_hit: [block_tool, drop_segment, escalate]
+
+  post_inference:
+    rescan_output: true             # PII/secret re-scan on model output
+    validate_egress_before_tool: true
+    refusal_check: true
+    critical_class: block_tenant_ai_until_review
+
+  routing:
+    retention_sensitive_tenants:
+      require: zero_retention
+      pin_region: true
+    telemetry_share: false
+    prompt_caching: false
+
+  audit:
+    log_fields: ["tenant", "session", "model", "prompt_hash", "tool_calls", "policy_version", "verdict"]
+    redact_raw: true
+    metrics: true                   # /metrics + alert on Critical

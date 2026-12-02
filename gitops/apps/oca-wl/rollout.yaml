@@ -1,0 +1,179 @@
+# Blue-Green Rollout — the oca_wl workload.
+#
+# Flow per sync: new ReplicaSet (Green) is created and exposed ONLY on
+# oca-wl-preview; prePromotionAnalysis runs smoke + Trivy image scan +
+# release-policy against the preview; when they pass the rollout PAUSES and
+# waits for explicit human authorization (scripts/promote.sh →
+# `kubectl argo rollouts promote oca-wl`) before flipping the active
+# selector — Argo asks, the operator approves. Blue stays scaled up for
+# scaleDownDelaySeconds (5 min) so `kubectl argo rollouts undo oca-wl` is an
+# instant rollback. A failing prePromotionAnalysis aborts the rollout —
+# production traffic never moves.
+#
+# Ports: nginx (unprivileged, uid 101) serves the SPA on 8080 and proxies
+# /api to the server container on 8081 (same pod network namespace).
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: oca-wl
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: oca-wl
+  strategy:
+    blueGreen:
+      activeService: oca-wl-active
+      previewService: oca-wl-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 300
+      prePromotionAnalysis:
+        templates:
+          - templateName: smoke-tests
+            args:
+              - name: service-name
+                value: oca-wl-preview.oca-wl.svc.cluster.local
+          - templateName: image-scan
+          - templateName: release-policy
+      postPromotionAnalysis:
+        templates:
+          - templateName: smoke-tests
+            args:
+              - name: service-name
+                value: oca-wl-active.oca-wl.svc.cluster.local
+  template:
+    metadata:
+      labels:
+        app: oca-wl
+    spec:
+      securityContext:
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: zot.addons.svc.cluster.local:5000/andira/oca-nginx
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /nginx-health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /nginx-health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: oca-data
+              mountPath: /data
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+        - name: server
+          image: zot.addons.svc.cluster.local:5000/andira/oca-server
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+              name: api
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: "8081"
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=768
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_SSL
+              value: "false"
+            - name: STORAGE_BACKEND
+              value: local
+            - name: PDF_SERVICE
+              value: local
+            - name: LOCAL_ASSETS_DIR
+              value: /data
+            - name: HTTPS
+              value: "true"
+          envFrom:
+            - secretRef:
+                name: oca-wl-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8081
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: 8081
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          volumeMounts:
+            - name: oca-data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: oca-wl-nginx-conf
+        - name: oca-data
+          persistentVolumeClaim:
+            claimName: oca-wl-data
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}

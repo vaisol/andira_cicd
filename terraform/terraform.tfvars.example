@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (gitignored) and fill in the real values.
+
+region               = "sa-saopaulo-1"         # prod instance lives in Brazil
+availability_domain  = ""                      # empty = first AD of the region (recommended)
+tenancy_ocid         = "ocid1.tenancy.oc1..aaaaaaaa0000000000000000000000000000000000000000000000000000"
+compartment_ocid     = ""                      # optional, defaults to tenancy
+oci_auth             = "InstancePrincipal"     # or "APIKey" if ~/.oci/config uses API keys
+staging_cidr         = "203.0.113.42/32"       # THIS host's public egress IP (SSH + kube API access)
+ssh_public_key       = "ssh-ed25519 AAAA... user@staging"
+k3s_token            = "REPLACE_WITH_openssl_rand_hex_24"
+domain_name          = "oca.example.com"       # tenants: <slug>.oca.example.com
+instance_shape       = "VM.Standard.E3.Flex"
+ocpus                = 2
+memory_in_gbs        = 16
+boot_volume_size_in_gbs = 100
+vcn_cidr             = "10.0.0.0/24"

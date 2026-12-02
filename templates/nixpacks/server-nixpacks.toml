@@ -1,0 +1,11 @@
+# Copy to oca_wl/server/nixpacks.toml (one-time). Pins the runtime Node
+# version and the build/start commands so Nixpacks builds are deterministic
+# and match the legacy Dockerfile (node:22, esbuild bundle, dist/index.js).
+[phases.setup]
+nixPkgs = ["nodejs_22"]
+
+[phases.build]
+cmds = ["npm run build"]
+
+[start]
+cmd = "node dist/index.js"

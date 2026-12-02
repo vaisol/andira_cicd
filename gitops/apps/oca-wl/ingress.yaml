@@ -1,0 +1,37 @@
+# Ingress — tenant hostnames route to the ACTIVE service only. Traefik
+# (k3s built-in) is the in-cluster controller; Cloudflare Tunnel is the
+# external edge (no inbound ports on the instance).
+#
+# PROD_DOMAIN — set the real domain in these 3 places:
+#   1. terraform/terraform.tfvars  -> domain_name
+#   2. release-metadata.yaml       -> data.hostname
+#   3. this file                   -> the two host rules below
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: oca-wl
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  rules:
+    - host: "*.oca.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oca-wl-active
+                port:
+                  number: 80
+    - host: "oca.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oca-wl-active
+                port:
+                  number: 80

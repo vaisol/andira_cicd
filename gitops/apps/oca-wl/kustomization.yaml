@@ -1,0 +1,31 @@
+# oca-wl Blue-Green app — kustomize overlay.
+# Image digests below are placeholders; the oca_wl release pipeline (GitHub
+# Actions on the production branch) opens a bot PR updating `images.newDigest`
+# and gitops/apps/oca-wl/release-metadata.yaml together.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: oca-wl
+resources:
+  - sealed-secret.yaml
+  - release-metadata.yaml
+  - pvcs.yaml
+  - postgres.yaml
+  - migrate-hook.yaml
+  - analysis-templates.yaml
+  - services.yaml
+  - rollout.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: oca-wl-migrations
+    files:
+      - sql/01-init-db.sql
+      - sql/02-seed-tenants.sh
+      - sql/03-create-app-role.sh
+  - name: oca-wl-nginx-conf
+    files:
+      - nginx.conf
+images:
+  - name: zot.addons.svc.cluster.local:5000/andira/oca-server
+    newDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: zot.addons.svc.cluster.local:5000/andira/oca-nginx
+    newDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000

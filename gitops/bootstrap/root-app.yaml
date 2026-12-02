@@ -1,0 +1,19 @@
+# Root Application — applied once by scripts/bootstrap-prod.sh.
+# Argo CD then reconciles gitops/apps-of-apps (addons + oca-wl) from this repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/vaisol/andira_cicd
+    path: gitops/apps-of-apps
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

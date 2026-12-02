@@ -1,0 +1,49 @@
+# Production secret inventory — copy to .secrets/prod.env (chmod 600) and fill.
+# NEVER commit this file or .secrets/. Keys mirror .env.onprem of oca_wl;
+# required-by-boot keys are marked (boot fails closed without them).
+
+# ── Postgres ─────────────────────────────────────────────
+DB_USER=ocadb
+DB_PASSWORD=                                    # superuser (migrator)
+APP_DB_USER=oca_app
+APP_DB_PASSWORD=                                # DML-only app role
+DB_NAME=oca
+
+# ── Crypto / sessions (boot fails closed without these) ─
+SESSION_SECRET=
+JWT_SECRET=
+USER_JWT_SECRET=
+MASTER_ENCRYPTION_KEY=                          # >= 32 chars (or valid PQC_KEYS)
+PQC_KEYS=
+
+# ── Tenants ─────────────────────────────────────────────
+DOMAIN_NAME=oca.example.com                     # PROD_DOMAIN (same as ingress/release-metadata hostname)
+DEFAULT_TENANT_SLUG=andira
+TENANT_SLUGS=andira
+ADMIN_PASSWORD=                                 # seeded tenant admin
+
+# ── Public URLs / email ─────────────────────────────────
+CLIENT_URL=https://oca.example.com
+EMAIL_FROM_ADDRESS=no-reply@oca.example.com
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
+
+# ── Payments ────────────────────────────────────────────
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+PIX_KEY=
+PIX_MERCHANT_NAME=
+PIX_MERCHANT_CITY=
+PIX_TXID_PREFIX=
+PAYMENT_PROVIDER=
+PAYMENT_FALLBACK_PROVIDER=
+
+# ── Misc ────────────────────────────────────────────────
+TIMEZONE=America/Sao_Paulo
+HTTPS=true
+
+# ── Infrastructure (used by seal-secrets.sh) ────────────
+CLOUDFLARED_TOKEN=                              # tunnel run token
