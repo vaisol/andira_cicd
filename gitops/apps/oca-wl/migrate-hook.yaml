@@ -94,8 +94,7 @@ spec:
               mountPath: /sql
               readOnly: true
           securityContext:
-            runAsNonRoot: true
-            runAsUser: 70
+            runAsUser: 0
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
