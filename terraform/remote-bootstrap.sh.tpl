@@ -89,11 +89,11 @@ kubectl -n argocd rollout status statefulset/argocd-application-controller --tim
 
 # ── Argo Rollouts controller (v1.10.2) ─────────────────────────────────
 kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply -n argo-rollouts -f https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.10.2/manifests/install.yaml
+kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.10.2/manifests/install.yaml
 kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
 
 # ── Sealed Secrets controller (v0.41.2) ────────────────────────────────
-kubectl apply -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/controller.yaml
+kubectl apply --server-side --force-conflicts -f https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/controller.yaml
 kubectl -n kube-system rollout status deployment/sealed-secrets-controller --timeout=120s
 
 # ── completion marker (post-bootstrap scripts wait for this) ───────────
