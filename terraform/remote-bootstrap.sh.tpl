@@ -10,7 +10,14 @@
 #   /var/log/andira-bootstrap.log  (new instance, user-data path)
 #   /tmp/andira-bootstrap.log      (existing-instance path)
 # ───────────────────────────────────────────────────────────────────────
-set -eu
+set -euo pipefail
+
+# ── preflight: egress must reach GitHub over 443 ───────────────────────
+curl -sf -m 10 -o /dev/null https://github.com || {
+  echo "[bootstrap] EGRESS BLOCKED: cannot reach github.com:443 —"
+  echo "             fix the security list egress rules (TCP 80/443, UDP 53/123) and re-run"
+  exit 1
+}
 
 LOG=/tmp/andira-bootstrap.log
 exec > >(tee -a "$LOG") 2>&1
