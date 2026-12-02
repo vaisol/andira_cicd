@@ -38,13 +38,16 @@
       (gitignored — never in commits); **aarch64** (2 vCPU / 11 GiB / 191G free)
 - [x] SSH key authorized on the instance + verified (sudo NOPASSWD OK, DNS OK) —
       key path lives only in the local ops runbook (gitignored)
-- [ ] Security list egress: **TCP 443/80 currently BLOCKED** (curl 000) — user must add; ingress 22 already OK
-- [ ] Create `GITHUB_TOKEN` PAT (fine-grained, Contents **read-only** on vaisol/andira_cicd)
-      — Argo CD repo credential on the cluster (bootstrap uses it in post-bootstrap.sh)
-- [ ] Bootstrap (installs k3s, Argo CD core, Rollouts, Sealed Secrets, Zot mirror config):
-      `GITHUB_TOKEN=<PAT> SSH_KEY=<key path> ./scripts/bootstrap-existing.sh --ip <prod IP>` — approval: user
-- [ ] Verify cluster: `./scripts/kube-tunnel.sh up && kubectl get pods -A` (all Running)
-- [ ] Verify Argo CD: `kubectl -n argocd get application root` → Synced
+- [x] Security list egress: TCP 443/80 (+53/123) verified working on the instance
+- [x] Create `GITHUB_TOKEN` PAT (fine-grained, Contents read-only on andira_cicd) → stored as
+      Argo CD repo credential `andira-repo-creds`
+- [x] Bootstrap COMPLETE: k3s Ready, Argo CD core + Rollouts + Sealed Secrets running,
+      `default` AppProject created, `root` app Synced/Healthy (auto-sync on main)
+      (fixes along the way: bash-invoked tpl, registries.yaml dir, server-side apply for CRDs)
+- [x] Merged `feat/blue-green-cicd` → `main` (c82de5d): addons app Synced (Zot arm64 Running,
+      cloudflared waiting on sealed token), oca-wl app Progressing (kustomize `digest` field)
+- [x] Verify cluster: `./scripts/kube-tunnel.sh up && kubectl get pods -A` (all Running)
+- [x] Verify Argo CD: `kubectl -n argocd get application root` → Synced/Healthy
 
 ## Phase C — secrets + edge
 
