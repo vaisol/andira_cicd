@@ -58,7 +58,9 @@
 - [x] Argo CD decrypts: oca-wl-secrets 32 keys ✓ → postgres Running ✓ → migration hook DONE
       (schema + andira/ptacelerasesi tenants + app role) → Rollout created (2 desired, placeholder digests
       → ImagePullBackOff until first release — expected)
-- [ ] Cloudflared → CF edge: pod Running but **egress TCP/UDP 7844 blocked** — user adds to security list
+- [x] Cloudflared → CF edge: **connected** (4 QUIC connections, São Paulo PoPs, 0 restarts).
+      Fixed along the way: egress 7844 (security list), probe path `/readyz`→`/metrics`,
+      metrics bound to `0.0.0.0:2000` (kubelet probes hit the pod IP, not loopback)
 - [ ] Cloudflare dashboard: tunnel routes `(wildcard.)onlinecertifiedagreement.com → traefik…:80`,
       DNS swap staging→prod tunnel CNAME, SSL/TLS mode Full + Always Use HTTPS — user
 - [ ] Zot reachability: `kubectl -n addons get pod -l app=zot` Running ✓ (done above)
