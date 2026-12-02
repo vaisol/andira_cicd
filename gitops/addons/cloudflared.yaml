@@ -41,13 +41,13 @@ spec:
                   key: token
           readinessProbe:
             httpGet:
-              path: /ready
+              path: /metrics
               port: 2000
             initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /ready
+              path: /metrics
               port: 2000
             initialDelaySeconds: 30
             periodSeconds: 30
