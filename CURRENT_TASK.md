@@ -51,11 +51,17 @@
 
 ## Phase C — secrets + edge
 
-- [ ] Fill remaining `.secrets/prod.env` keys: `PQC_KEYS`, `SMTP_HOST/PORT/SECURE/USER/PASSWORD`, `PIX_KEY`, `PIX_TXID_PREFIX`, `PAYMENT_FALLBACK_PROVIDER`, `TIMEZONE`, `CLOUDFLARED_TOKEN`
-- [ ] Seal secrets: `./scripts/seal-secrets.sh` → commit `gitops/**/sealed-*.yaml`
-- [ ] Cloudflare: create remote-managed tunnel → token into `CLOUDFLARED_TOKEN` (re-seal); ingress `*.DOMAIN → http://traefik.kube-system.svc.cluster.local:80`
-- [ ] Set PROD_DOMAIN in the 3 documented places + `DOMAIN_NAME` in prod.env
-- [ ] Zot reachability: `kubectl -n addons get pod -l app=zot` Ready
+- [x] `.secrets/prod.env`: DOMAIN_NAME + TIMEZONE (America/Sao_Paulo) set; ADMIN_PASSWORD rotated;
+      SMTP_*/PIX_* stay empty (optional — staging runs without them too; fill when providers exist)
+- [x] Cloudflare tunnel token sealed → `cloudflared-token` secret decrypted ✓ (token from user, 0600 file, deleted after seal)
+- [x] `./scripts/seal-secrets.sh` → sealed-secret.yaml + sealed-token.yaml committed (`c8f7618`/`38f153a`)
+- [x] Argo CD decrypts: oca-wl-secrets 32 keys ✓ → postgres Running ✓ → migration hook DONE
+      (schema + andira/ptacelerasesi tenants + app role) → Rollout created (2 desired, placeholder digests
+      → ImagePullBackOff until first release — expected)
+- [ ] Cloudflared → CF edge: pod Running but **egress TCP/UDP 7844 blocked** — user adds to security list
+- [ ] Cloudflare dashboard: tunnel routes `(wildcard.)onlinecertifiedagreement.com → traefik…:80`,
+      DNS swap staging→prod tunnel CNAME, SSL/TLS mode Full + Always Use HTTPS — user
+- [ ] Zot reachability: `kubectl -n addons get pod -l app=zot` Running ✓ (done above)
 
 ## Phase D — first release (end-to-end proof)
 
