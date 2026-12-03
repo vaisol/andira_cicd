@@ -27,6 +27,6 @@ configMapGenerator:
       - nginx.conf
 images:
   - name: zot.addons.svc.cluster.local:5000/andira/oca-server
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:781d1a696a9f938ac4b6b88efbb49946ddfd1e880157dc88a2a23fe417b75ae4
   - name: zot.addons.svc.cluster.local:5000/andira/oca-nginx
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:b70a2088aea640b5bd01edde328cd3712a89ca426d819ae93e8f09a8ef8ee4ae
