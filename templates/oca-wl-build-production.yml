@@ -325,7 +325,10 @@ jobs:
           gh pr create --repo vaisol/andira_cicd --base main --head "bot/release-${SHA:0:10}" \
             --title "release: oca-wl ${SHA:0:10}" \
             --body "Image digests pinned by the production release pipeline. Build ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          gh pr merge --repo vaisol/andira_cicd "bot/release-${SHA:0:10}" --squash --auto
+          # auto-merge GraphQL (enablePullRequestAutoMerge) is unreliable on
+          # repos without required checks — merge directly; the human
+          # gate is promote.sh, not the PR.
+          gh pr merge --repo vaisol/andira_cicd "bot/release-${SHA:0:10}" --squash
 
       - name: Cleanup (always)
         if: always()
