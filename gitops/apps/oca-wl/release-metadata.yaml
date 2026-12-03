@@ -10,8 +10,8 @@ metadata:
 data:
   hostname: "onlinecertifiedagreement.com"
   image: "zot.addons.svc.cluster.local:5000/andira/oca-server@sha256:781d1a696a9f938ac4b6b88efbb49946ddfd1e880157dc88a2a23fe417b75ae4"
-  build_sha: "d14a7c06e8dd93e2fb72e2ca936e36eb72692b9c"
-  built_at: "2026-12-03T12:27:26Z"
+  build_sha: "7a9369349b8371ae82105d005a5f9d66eadfb96f"
+  built_at: "2026-12-03T15:30:17Z"
   builder: "vaisol"
   release_approved: "true"
   guardrail_policy_version: "1"
