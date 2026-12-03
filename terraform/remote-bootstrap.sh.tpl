@@ -125,6 +125,8 @@ kubectl -n argocd rollout status statefulset/argocd-application-controller --tim
 # ── Argo Rollouts controller (v1.10.2) ─────────────────────────────────
 kubectl create namespace argo-rollouts --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --server-side --force-conflicts -n argo-rollouts -f https://raw.githubusercontent.com/argoproj/argo-rollouts/v1.10.2/manifests/install.yaml
+# upstream install.yaml tags the controller image :latest — pin it
+kubectl -n argo-rollouts set image deployment/argo-rollouts argo-rollouts=quay.io/argoproj/argo-rollouts:v1.10.2
 kubectl -n argo-rollouts rollout status deployment/argo-rollouts --timeout=120s
 
 # ── Sealed Secrets controller (v0.41.2) ────────────────────────────────
