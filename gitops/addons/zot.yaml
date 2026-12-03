@@ -25,7 +25,7 @@ data:
         "shutdownTimeout": "30s",
         "compat": ["docker2s2"],
         "auth": {
-          "htpasswd": { "path": "/etc/zot/htpasswd" }
+          "htpasswd": { "path": "/etc/zot-auth/htpasswd" }
         },
         "accessControl": {
           "repositories": {
@@ -120,7 +120,7 @@ spec:
             - name: data
               mountPath: /var/lib/zot
             - name: auth
-              mountPath: /etc/zot/htpasswd
+              mountPath: /etc/zot-auth/htpasswd
               subPath: htpasswd
               readOnly: true
           securityContext:
