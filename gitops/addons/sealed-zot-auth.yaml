@@ -1,0 +1,13 @@
+---
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret
+metadata:
+  name: zot-auth
+  namespace: addons
+spec:
+  encryptedData:
+    htpasswd: AgBm9uwJkCzu1gybNR1xN958YDzfjPqDp2roC5Eba/VHCTE2jSoW9Uq2/kXZxcO7Wox5lhAlBcQ6b3X0XjhAGHNtFeMTbwE7XMScKBl69wlC7H7sg2k3vJyy8nX7z6h9UbeARSpHsBGmPu3+k9XVhRGqiW8PgG0O0jKdmdN7zJnFElaWN+VowV3atdDBodCjR+zdekvmIgsROT6JnBjYDL+zayS3In94kn1jWq+mj2RWeXigM1UgG6/GQCceHV9ADI5sDZQF09J8q+AZ8hfyK3kU0qbi7v6LLSFRibZt+shV7tZPHvIB9U86FGiT5OmKvdaSQ9oRNFFe4vyr5faT3qel7HWekB6k2uU692IS/GM8UaPQ/bsUeS+U+jp+izFUnhJIWpMP4X6Zn74hUtDLIOQkOUS8XDw93Pmeylkz/v9JnzpC2kNNaZcxTJZKL7zhY9v48pPq1Dm7oK/Ue2qLSpspjleTQqq2XP5SJVpuUUmxJHybDQ6M7+KHntizQ/FSEuAWDVCS5yMpbFkGJLh3gf5o1BHfSDVNnGUieYaizdVue8eWISUgWQSZITrgA6axK1N0LxEttGtZWnnJtc2UmD0rPA1ygKzwWQEDQG292k/vpNc7pNFW3UIVhlnvA9iLk1oZVjFmGszvCxwXeDE51/IR2HoT/cj1ZUezsWrbaGFRPQ9FzqdieuZ+UnpliwPHx0DscDArdEHPdI4SC/y00nWcNE5nkeG/TvnK/fy6rlAOe9TB/7e6JetL02swMc0ssidN3LnRbgF4CO7nLISKIF9PYg==
+  template:
+    metadata:
+      name: zot-auth
+      namespace: addons

@@ -5,3 +5,4 @@ resources:
   - zot.yaml
   - cloudflared.yaml
   - sealed-token.yaml
+  - sealed-zot-auth.yaml

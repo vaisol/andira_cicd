@@ -23,7 +23,19 @@ data:
         "readTimeout": "300s",
         "writeTimeout": "300s",
         "shutdownTimeout": "30s",
-        "compat": ["docker2s2"]
+        "compat": ["docker2s2"],
+        "auth": {
+          "htpasswd": { "path": "/etc/zot/htpasswd" }
+        },
+        "accessControl": {
+          "repositories": {
+            "**": {
+              "policies": [
+                { "users": ["ci"], "actions": ["read", "create", "update", "delete"] }
+              ]
+            }
+          }
+        }
       },
       "log": { "level": "info" }
     }
@@ -89,15 +101,15 @@ spec:
           ports:
             - containerPort: 5000
               hostPort: 5000
+          # tcp probes: /v2/ returns 401 now that auth is enabled, which
+          # would fail an httpGet probe. The kubelet checks the socket only.
           readinessProbe:
-            httpGet:
-              path: /v2/
+            tcpSocket:
               port: 5000
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /v2/
+            tcpSocket:
               port: 5000
             initialDelaySeconds: 15
             periodSeconds: 30
@@ -107,6 +119,10 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/lib/zot
+            - name: auth
+              mountPath: /etc/zot/htpasswd
+              subPath: htpasswd
+              readOnly: true
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -127,3 +143,7 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: zot-data
+        - name: auth
+          secret:
+            secretName: zot-auth
+            defaultMode: 0444
