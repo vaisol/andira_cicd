@@ -32,7 +32,8 @@ data:
             "**": {
               "policies": [
                 { "users": ["ci"], "actions": ["read", "create", "update", "delete"] }
-              ]
+              ],
+              "anonymousPolicy": ["read"]
             }
           }
         }
