@@ -93,9 +93,16 @@ Fixed on the way (deployed): CRD rollouts args schema (top-level args; per-templ
 |---|---|
 | Tenant DNS cutover (CF dashboard) | **HELD** — partners are testing staging; `andira.`/`ptacelerasesi.` keep routing to the staging tunnel until they finish. Revisit after partner testing window closes. |
 | Staging teardown | **HELD** (same reason) — do NOT disable staging cloudflared/nginx yet. Staging must remain fully functional for partners. |
-| Runner host: remove `~/.ssh/id_oca_cicd` | **DEFERRED** — explained consequences; deployment does NOT need it (CI uses the SSH_KEY secret). Decision pending. |
+| Runner host: remove `~/.ssh/id_oca_cicd` | **DEFERRED** — deployment does NOT need it (CI now uses the restricted `ci-deploy` key via the SSH_KEY secret). Keep as admin key; consider moving it off the runner host. |
 | Runner host: sudoers restriction + systemd hardening | pending approval |
 | SMTP/PIX values | Optional: fill SMTP_* / PIX_* in prod.env + re-seal (email/PIX features stay off until then). |
+
+## Done (approved items 4 & 5, 2026-12-03)
+
+- [x] **k3s upgraded v1.37.2 → v1.37.3+k3s1** on prod (Traefik 3.7.19/CoreDNS/containerd/Go 1.26.11 security bumps); tpl pin updated; node Ready, app 200 after.
+- [x] **sshd hardening**: global `AllowTcpForwarding local` + `Match User ci-deploy { PermitOpen 127.0.0.1:5000, ForceCommand /bin/false }`; kube-API tunnel (6443) + admin shell unaffected.
+- [x] **Dedicated CI deploy key** `ci-deploy` (ed25519, no shell, forward-only to 127.0.0.1:5000); SSH_KEY secret rotated to it; workflow now SSHes as `ci-deploy@`. Verified: release run 47137640500 green end-to-end with the restricted key.
+- [x] **Zot auth enabled**: htpasswd (`$2b$` bcrypt, user `ci`, random password in prod.env), accessControl ci-only write + anonymous read (containerd mirror ignores URL creds; pulls stay anonymous), tcp probes, sealed secret `zot-auth`, `crane auth login` in CI, trivy gate authenticates, GitHub secrets ZOT_USER/ZOT_PASSWORD. Verified: anon 401 / ci 200, authenticated release push OK, pod re-pull OK.
 
 ## Decisions locked (context)
 
