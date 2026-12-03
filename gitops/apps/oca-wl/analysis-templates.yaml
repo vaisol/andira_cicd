@@ -163,8 +163,9 @@ spec:
                     command: [sh, -c]
                     args:
                       - |
-                        # registry is in-cluster Zot (plain HTTP) — no credentials
+                        # registry is in-cluster Zot (plain HTTP, htpasswd auth)
                         trivy image --insecure --scanners vuln --severity CRITICAL,HIGH \
+                          --username "$ZOT_USER" --password "$ZOT_PASSWORD" \
                           --ignore-unfixed --exit-code 1 --no-progress --quiet "$IMAGE"
                     env:
                       - name: IMAGE
@@ -172,6 +173,16 @@ spec:
                           configMapKeyRef:
                             name: oca-wl-release-metadata
                             key: image
+                      - name: ZOT_USER
+                        valueFrom:
+                          secretKeyRef:
+                            name: oca-wl-secrets
+                            key: ZOT_USER
+                      - name: ZOT_PASSWORD
+                        valueFrom:
+                          secretKeyRef:
+                            name: oca-wl-secrets
+                            key: ZOT_PASSWORD
                       # trivy downloads its vuln DB — writable cache as non-root
                       - name: HOME
                         value: /tmp

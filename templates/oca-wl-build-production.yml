@@ -256,6 +256,8 @@ jobs:
         env:
           PROD_IP: ${{ secrets.PROD_IP }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
+          ZOT_USER: ${{ secrets.ZOT_USER }}
+          ZOT_PASSWORD: ${{ secrets.ZOT_PASSWORD }}
         run: |
           set -e
           printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh_key"
@@ -272,6 +274,7 @@ jobs:
             sleep 1
           done
           (exec 3<>/dev/tcp/127.0.0.1/5000) 2>/dev/null || { echo "tunnel never came up"; exit 1; }
+          crane auth login localhost:5000 -u "$ZOT_USER" -p "$ZOT_PASSWORD"
           crane push --insecure /tmp/server.tar "localhost:5000/andira/oca-server:$SHA"
           crane push --insecure /tmp/nginx.tar "localhost:5000/andira/oca-nginx:$SHA"
           echo "SERVER_DIGEST=$(crane digest --insecure "localhost:5000/andira/oca-server:$SHA")" >> "$GITHUB_ENV"
