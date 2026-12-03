@@ -120,8 +120,7 @@ spec:
             - name: data
               mountPath: /var/lib/zot
             - name: auth
-              mountPath: /etc/zot-auth/htpasswd
-              subPath: htpasswd
+              mountPath: /etc/zot-auth
               readOnly: true
           securityContext:
             runAsNonRoot: true
