@@ -12,13 +12,18 @@ metadata:
 data:
   config.json: |
     {
-      "storage": { "rootDirectory": "/var/lib/zot" },
+      "storage": {
+        "rootDirectory": "/var/lib/zot",
+        "dedupe": false,
+        "commit": true
+      },
       "http": {
         "address": "0.0.0.0",
         "port": "5000",
         "readTimeout": "300s",
         "writeTimeout": "300s",
-        "shutdownTimeout": "30s"
+        "shutdownTimeout": "30s",
+        "compat": ["docker2s2"]
       },
       "log": { "level": "info" }
     }
