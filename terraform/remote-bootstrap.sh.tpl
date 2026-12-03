@@ -37,8 +37,8 @@ sysctl --system >/dev/null || true
 # ── k3s (single node; servicelb disabled — cloudflared reaches Traefik
 #    via its ClusterIP, no node ports are exposed) ──────────────────────
 if [ ! -x /usr/local/bin/k3s ]; then
-  echo "[bootstrap] installing k3s v1.37.2+k3s1"
-  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 sh -s - server \
+  echo "[bootstrap] installing k3s v1.37.3+k3s1"
+  curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 sh -s - server \
     --disable servicelb \
     --write-kubeconfig-mode 0600 \
     --kubelet-arg seccomp-default=true \
