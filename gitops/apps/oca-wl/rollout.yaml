@@ -33,18 +33,12 @@ spec:
       scaleDownDelaySeconds: 300
       prePromotionAnalysis:
         templates:
-          - templateName: smoke-tests
-            args:
-              - name: service-name
-                value: oca-wl-preview.oca-wl.svc.cluster.local
+          - templateName: smoke-tests-preview
           - templateName: image-scan
           - templateName: release-policy
       postPromotionAnalysis:
         templates:
-          - templateName: smoke-tests
-            args:
-              - name: service-name
-                value: oca-wl-active.oca-wl.svc.cluster.local
+          - templateName: smoke-tests-active
   template:
     metadata:
       labels:

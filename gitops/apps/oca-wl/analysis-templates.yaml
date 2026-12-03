@@ -2,7 +2,10 @@
 # cutover (prePromotionAnalysis) and after (postPromotionAnalysis).
 # A failing pre-promotion gate aborts the rollout: Blue never stops serving.
 #
-# Gate 1 — smoke-tests:   HTTP checks against the preview/active service.
+# Gate 1 — smoke-tests-preview/active: HTTP checks against the preview
+# (pre-promotion) and active (post-promotion) services. Split into two
+# templates with hardcoded service FQDNs: {{args.*}} placeholders are not
+# resolvable with the CRD schema shipped for v1.10.2 (no per-template args).
 # Gate 2 — image-scan:    Trivy CRITICAL/HIGH vulnerability scan of the image
 #                         named in oca-wl-release-metadata (fails closed).
 # Gate 3 — release-policy: policy-based release blocking (approved flag,
@@ -13,11 +16,11 @@
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
-  name: smoke-tests
+  name: smoke-tests-preview
   namespace: oca-wl
 spec:
   metrics:
-    - name: smoke-tests
+    - name: smoke-tests-preview
       provider:
         job:
           spec:
@@ -41,7 +44,69 @@ spec:
                     args:
                       - |
                         set -e
-                        base="http://{{args.service-name}}"
+                        base="http://oca-wl-preview.oca-wl.svc.cluster.local"
+                        expect() {
+                          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $HOST" "$base$1")
+                          if [ "$code" != "$2" ]; then
+                            echo "FAIL $1 expected $2 got $code" >&2
+                            exit 1
+                          fi
+                          echo "ok $1 -> $code"
+                        }
+                        expect /nginx-health 200
+                        expect /health 200
+                        expect /api/status 200
+                        # private files must never be served by the edge
+                        expect /clients/anything/private.pdf 404
+                        echo "SMOKE PASS"
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65534
+                      runAsGroup: 65534
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: ["ALL"]
+                      readOnlyRootFilesystem: true
+                    resources:
+                      requests:
+                        cpu: 10m
+                        memory: 16Mi
+                      limits:
+                        cpu: 100m
+                        memory: 64Mi
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: smoke-tests-active
+  namespace: oca-wl
+spec:
+  metrics:
+    - name: smoke-tests-active
+      provider:
+        job:
+          spec:
+            template:
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: smoke
+                    image: curlimages/curl:8.14.1
+                    env:
+                      - name: HOST
+                        valueFrom:
+                          configMapKeyRef:
+                            name: oca-wl-release-metadata
+                            key: hostname
+                    command: [sh, -c]
+                    args:
+                      - |
+                        set -e
+                        base="http://oca-wl-active.oca-wl.svc.cluster.local"
                         expect() {
                           code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Host: $HOST" "$base$1")
                           if [ "$code" != "$2" ]; then
