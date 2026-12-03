@@ -50,6 +50,7 @@ spec:
       labels:
         app: oca-wl
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
         seccompProfile:
@@ -89,6 +90,7 @@ spec:
               mountPath: /var/run
           securityContext:
             runAsNonRoot: true
+            runAsUser: 101
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]

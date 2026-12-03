@@ -10,6 +10,7 @@ resources:
   - release-metadata.yaml
   - pvcs.yaml
   - postgres.yaml
+  - netpol-postgres.yaml
   - migrate-hook.yaml
   - analysis-templates.yaml
   - services.yaml

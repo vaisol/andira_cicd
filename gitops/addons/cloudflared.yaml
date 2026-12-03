@@ -1,7 +1,7 @@
 # Cloudflare Tunnel connector — outbound-only edge.
 # Tunnel ingress rules live in the Cloudflare dashboard (remote-managed tunnel):
-#   *.oca.example.com  ->  http://traefik.kube-system.svc.cluster.local:80
-#   oca.example.com    ->  http://traefik.kube-system.svc.cluster.local:80
+#   *.onlinecertifiedagreement.com -> http://traefik.kube-system.svc.cluster.local:80
+#   onlinecertifiedagreement.com   -> http://traefik.kube-system.svc.cluster.local:80
 # No inbound ports are opened on the instance; the tunnel is the only edge.
 apiVersion: apps/v1
 kind: Deployment
@@ -31,14 +31,15 @@ spec:
             - --metrics
             - 0.0.0.0:2000
             - run
-            - --token
-            - $(TUNNEL_TOKEN)
-          env:
-            - name: TUNNEL_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: cloudflared-token
-                  key: token
+            # token-file keeps the live token out of /proc cmdline and the pod
+            # spec (Cloudflare's own installers moved off --token for this).
+            - --token-file
+            - /etc/cloudflared/token
+          volumeMounts:
+            - name: token
+              mountPath: /etc/cloudflared/token
+              subPath: token
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /metrics
@@ -63,3 +64,8 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+      volumes:
+        - name: token
+          secret:
+            secretName: cloudflared-token
+            defaultMode: 0400

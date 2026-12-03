@@ -1,0 +1,23 @@
+# NetworkPolicy: Postgres accepts connections only from pods inside the
+# oca-wl namespace (the Rollout's server container + the sync migrate Job).
+# Everything else (any other namespace, host processes) is denied. The app
+# talks to Postgres over the pod network; kubelet exec probes are unaffected
+# by NetworkPolicies. K3s enforces these via its built-in policy controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-deny-external
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: oca-wl

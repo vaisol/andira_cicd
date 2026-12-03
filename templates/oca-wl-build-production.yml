@@ -7,26 +7,30 @@
 #   1. Full test matrix (server unit + DB integration + client + lint +
 #      migration idempotency + secret scan) — release is BLOCKED on failure.
 #   2. Nixpacks deterministic build of the server image + client SPA into
-#      an nginx-unprivileged image; both exported as OCI tarballs (arm64).
+#      an nginx-unprivileged image; both exported as docker-archive tarballs
+#      (native arch — the runner and prod are both arm64).
 #   3. Trivy CRITICAL/HIGH gate on both tarballs (CI-side, complements the
 #      promotion-time image-scan AnalysisTemplate).
 #   4. crane pushes both images to the prod cluster's private Zot registry
 #      over an SSH tunnel (no registry port is ever exposed on prod).
 #   5. Bot PR to vaisol/andira_cicd updating the pinned digests +
 #      sql/ migration files + release metadata → Argo CD auto-syncs and the
-#      Blue-Green promotion gates run in-cluster.
+#      Blue-Green promotion gates run in-cluster. Traffic cutover still
+#      requires a human (scripts/promote.sh → rollouts promote).
 #
 # Required GitHub secrets (repo-level, used by the PR matrix):
 #   VITE_API_URL, VITE_BASE_DOMAIN, VITE_STRIPE_PUBLIC_KEY
 #   TENANT_SLUGS, ADMIN_PASSWORD (migration idempotency job)
-# Required GitHub environment "production" (with required reviewers —
-# release-sensitive secrets live ONLY there):
+# Required GitHub environment "production" (secrets are locked to the
+# production branch via the environment's deployment branch policy; the
+# human release gate is promote.sh — GitHub Free has no branch protection):
 #   PROD_IP        (public IP of the prod OCI instance, for the SSH tunnel)
 #   SSH_KEY        (private SSH key authorized on the prod instance — used
 #                   via a temp file; never stored in the repo)
 #   DEPLOY_TOKEN   (gh token with contents+PR scope on vaisol/andira_cicd)
 # Required self-hosted runner labels: [self-hosted, linux, andira]
-#   (registered on the staging host; needs docker + buildx)
+#   (registered on the staging host; needs docker + passwordless sudo for
+#   the two `sudo install` lines below — see AGENTS notes on runner hardening)
 # ───────────────────────────────────────────────────────────────────────
 name: oca-wl production release
 
@@ -44,8 +48,18 @@ on:
         description: "Sandbox profile version stamped on the release"
         default: "1"
 
+# Least privilege: jobs never push with GITHUB_TOKEN (the GitOps bot uses
+# DEPLOY_TOKEN from the environment instead).
+permissions:
+  contents: read
+
+# One release at a time — overlapping runs race on /tmp, the tunnel port and
+# the GitOps PR.
+concurrency:
+  group: oca-wl-production-release
+  cancel-in-progress: false
+
 env:
-  REG: zot.addons.svc.cluster.local:5000
   GUARDRAIL_POLICY_VERSION: ${{ github.event.inputs.guardrail_policy_version || '1' }}
   SANDBOX_PROFILE_VERSION: ${{ github.event.inputs.sandbox_profile_version || '1' }}
 
@@ -64,12 +78,28 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/oca_test
+      # config/index.ts validates + exits on these at import time; CI supplies
+      # throwaway values (no real secrets). Integration tests use TEST_DATABASE_URL.
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/oca_test
+      PORT: "8081"
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: oca_test
+      APP_DB_USER: postgres
+      APP_DB_PASSWORD: postgres
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef
+      USER_JWT_SECRET: ci-only-user-jwt-secret-0123456789ab
+      SESSION_SECRET: ci-only-session-secret
+      STRIPE_SECRET_KEY: sk_test_ci_only
+      STRIPE_WEBHOOK_SECRET: whsec_ci_only
+      CLIENT_URL: http://localhost:5173
+      VITE_API_URL: http://localhost:8081
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -91,16 +121,17 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
-      - name: Lint (enforced gate)
-        run: npm run lint
+      # NOTE: lint gate intentionally omitted — the repo has no ESLint config
+      # tracked on any branch (tracked as debt). tsc --noEmit above + the
+      # production bundle build are the static/client gates until a config lands.
       - run: npx vitest run --mode dev
       - name: Production bundle build (VITE_* baked at build time)
         env:
@@ -137,21 +168,23 @@ jobs:
         DEFAULT_TENANT_SLUG: andira
         ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install bash (seed scripts use bashisms; alpine ships only sh)
+        run: apk add --no-cache bash
       - name: Migrations must be re-run safe — apply the whole chain TWICE
         run: |
           for pass in 1 2; do
             echo "=== migration pass $pass ==="
             psql -v ON_ERROR_STOP=1 -f init-db.sql
-            sh onprem/02-seed-tenants.sh
-            sh onprem/03-create-app-role.sh
+            bash onprem/02-seed-tenants.sh
+            bash onprem/03-create-app-role.sh
           done
           echo "MIGRATION IDEMPOTENCY PASS"
 
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Commit-time secret scan (blocks on key material)
         run: ./scripts/check-no-secrets.sh
 
@@ -159,14 +192,14 @@ jobs:
     needs: [test-server, test-client, migration-idempotency, secret-scan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/production'
     runs-on: [self-hosted, linux, andira]
-    environment: production   # required reviewers on the release secrets
+    environment: production   # environment branch policy = release secrets gate
     env:
       SHA: ${{ github.sha }}
       VITE_API_URL: ${{ secrets.VITE_API_URL }}
       VITE_BASE_DOMAIN: ${{ secrets.VITE_BASE_DOMAIN }}
       VITE_STRIPE_PUBLIC_KEY: ${{ secrets.VITE_STRIPE_PUBLIC_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Nixpacks (pinned v1.41.0, host-arch binary)
         run: |
@@ -179,27 +212,30 @@ jobs:
           tar xzf /tmp/nixpacks.tar.gz -C /tmp
           sudo install -m 0755 /tmp/nixpacks /usr/local/bin/nixpacks
 
-      - name: Build server image (deterministic, Nixpacks, arm64 OCI tarball)
+      # Runner is arm64 and prod is arm64 — build natively (no emulation, no
+      # buildx exporters; docker save gives a docker-archive tarball that both
+      # trivy --input and crane push consume).
+      - name: Build server image (deterministic, Nixpacks, native arch)
         run: |
-          nixpacks build server --out /tmp/server-build
-          docker buildx build --platform linux/arm64 \
-            --output type=oci,dest=/tmp/server.tar /tmp/server-build
+          nixpacks build server --name oca-server:ci
+          docker save oca-server:ci -o /tmp/server.tar
 
-      - name: Build client SPA + nginx image (arm64 OCI tarball)
+      - name: Build client SPA + nginx image (native arch)
         run: |
           (cd client && npm ci && npm run build)
-          docker buildx build --platform linux/arm64 \
-            --output type=oci,dest=/tmp/nginx.tar -f Dockerfile.nginx client
+          docker build -t oca-nginx:ci -f client/Dockerfile.nginx client
+          docker save oca-nginx:ci -o /tmp/nginx.tar
 
       - name: Trivy gate (CI-side, tarball scan) — CRITICAL/HIGH blocks release
         run: |
           for t in server.tar nginx.tar; do
-            docker run --rm -v /tmp:/scan:ro aquasec/trivy:0.76.2 image \
-              --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+            docker run --rm -v /tmp:/scan:ro \
+              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
               --exit-code 1 --input "/scan/$t"
           done
 
-      - name: Install crane (pinned v0.22.1, host-arch binary)
+      - name: Install crane (pinned v0.22.1, checksum-verified, host-arch)
         run: |
           case "$(uname -m)" in
             aarch64|arm64) ASSET=go-containerregistry_Linux_arm64.tar.gz ;;
@@ -207,26 +243,35 @@ jobs:
           esac
           curl -sfL -o /tmp/crane.tar.gz \
             "https://github.com/google/go-containerregistry/releases/download/v0.22.1/$ASSET"
+          curl -sfL -o /tmp/crane.checksums.txt \
+            "https://github.com/google/go-containerregistry/releases/download/v0.22.1/checksums.txt"
+          grep " $ASSET\$" /tmp/crane.checksums.txt > /tmp/crane.sum
+          (cd /tmp && sha256sum -c crane.sum)
           tar xzf /tmp/crane.tar.gz -C /tmp crane
           sudo install -m 0755 /tmp/crane /usr/local/bin/crane
 
-      - name: Prepare SSH key (from environment secret — never in the repo)
-        env:
-          SSH_KEY: ${{ secrets.SSH_KEY }}
-        run: |
-          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh_key"
-          chmod 600 "$RUNNER_TEMP/ssh_key"
-
-      - name: Open SSH tunnel to prod Zot (registry stays private, no inbound ports)
+      # Tunnel + push in one step: the SSH session dies with the step (trap),
+      # no orphan -fN process and no long-lived key file on the runner host.
+      - name: Push images to prod Zot over SSH tunnel
         env:
           PROD_IP: ${{ secrets.PROD_IP }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
         run: |
-          ssh -i "$RUNNER_TEMP/ssh_key" -o StrictHostKeyChecking=accept-new \
-            -fN -L 5000:127.0.0.1:5000 "ubuntu@$PROD_IP"
-          sleep 2
-
-      - name: Push to prod Zot + capture immutable digests
-        run: |
+          set -e
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh_key"
+          chmod 600 "$RUNNER_TEMP/ssh_key"
+          ssh -i "$RUNNER_TEMP/ssh_key" \
+            -o StrictHostKeyChecking=accept-new \
+            -o ExitOnForwardFailure=yes \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+            -N -L 5000:127.0.0.1:5000 "ubuntu@$PROD_IP" &
+          TUNNEL_PID=$!
+          trap 'kill "$TUNNEL_PID" 2>/dev/null || true; rm -f "$RUNNER_TEMP/ssh_key"' EXIT
+          for i in $(seq 1 30); do
+            (exec 3<>/dev/tcp/127.0.0.1/5000) 2>/dev/null && break
+            sleep 1
+          done
+          (exec 3<>/dev/tcp/127.0.0.1/5000) 2>/dev/null || { echo "tunnel never came up"; exit 1; }
           crane push --insecure /tmp/server.tar "localhost:5000/andira/oca-server:$SHA"
           crane push --insecure /tmp/nginx.tar "localhost:5000/andira/oca-nginx:$SHA"
           echo "SERVER_DIGEST=$(crane digest --insecure "localhost:5000/andira/oca-server:$SHA")" >> "$GITHUB_ENV"
@@ -235,6 +280,7 @@ jobs:
       - name: Update GitOps repo (andira_cicd) — bot PR + auto-merge
         env:
           GH_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
         run: |
           set -e
           git clone "https://x-access-token:${DEPLOY_TOKEN}@github.com/vaisol/andira_cicd.git" /tmp/andira_cicd
@@ -280,5 +326,9 @@ jobs:
             --title "release: oca-wl ${SHA:0:10}" \
             --body "Image digests pinned by the production release pipeline. Build ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           gh pr merge --repo vaisol/andira_cicd "bot/release-${SHA:0:10}" --squash --auto
-        env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+
+      - name: Cleanup (always)
+        if: always()
+        run: rm -rf /tmp/andira_cicd /tmp/server.tar /tmp/nginx.tar /tmp/server-build \
+          /tmp/nixpacks.tar.gz /tmp/crane.tar.gz /tmp/crane.checksums.txt /tmp/crane.sum \
+          /tmp/nixpacks /tmp/crane "$RUNNER_TEMP/ssh_key"

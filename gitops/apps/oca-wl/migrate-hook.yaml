@@ -19,17 +19,22 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: postgres:16.15-alpine
-          command: ["sh", "-c"]
+          # Debian image (not alpine): ships bash, so no runtime `apk add`
+          # (unpinned package fetch) and no root requirement.
+          image: postgres:16.15
+          command: ["bash", "-c"]
           args:
             - |
               set -e
-              apk add --no-cache bash >/dev/null
               echo "[migrate] waiting for postgres..."
               for i in $(seq 1 60); do
                 if pg_isready -h postgres -p 5432 -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
@@ -41,6 +46,7 @@ spec:
               done
               export PGHOST=postgres PGPORT=5432 PGUSER="$DB_USER" PGPASSWORD="$DB_PASSWORD"
               export POSTGRES_USER="$DB_USER" POSTGRES_DB="$DB_NAME"
+              export HOME=/tmp
               echo "[migrate] 01-init-db.sql"
               psql -v ON_ERROR_STOP=1 -f /sql/01-init-db.sql
               echo "[migrate] 02-seed-tenants.sh"
@@ -94,10 +100,19 @@ spec:
               mountPath: /sql
               readOnly: true
           securityContext:
-            runAsUser: 0
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
       volumes:
         - name: migrations
           configMap:

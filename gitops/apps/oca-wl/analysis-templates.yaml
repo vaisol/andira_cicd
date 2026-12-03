@@ -7,6 +7,9 @@
 #                         named in oca-wl-release-metadata (fails closed).
 # Gate 3 — release-policy: policy-based release blocking (approved flag,
 #                         minimum guardrail/sandbox policy versions).
+#
+# All gate Jobs run non-root, drop capabilities, mount no SA token and carry
+# resource limits — analysis Jobs are ephemeral but still cluster workloads.
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -21,6 +24,10 @@ spec:
             template:
               spec:
                 restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
                 containers:
                   - name: smoke
                     image: curlimages/curl:8.14.1
@@ -49,6 +56,21 @@ spec:
                         # private files must never be served by the edge
                         expect /clients/anything/private.pdf 404
                         echo "SMOKE PASS"
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65534
+                      runAsGroup: 65534
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: ["ALL"]
+                      readOnlyRootFilesystem: true
+                    resources:
+                      requests:
+                        cpu: 10m
+                        memory: 16Mi
+                      limits:
+                        cpu: 100m
+                        memory: 64Mi
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -64,9 +86,15 @@ spec:
             template:
               spec:
                 restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
                 containers:
                   - name: trivy
-                    image: aquasec/trivy:0.76.2
+                    # digest-pinned: tag re-pointing was the vector of the
+                    # 2026-03 trivy-action supply-chain incident.
+                    image: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
                     command: [sh, -c]
                     args:
                       - |
@@ -79,6 +107,26 @@ spec:
                           configMapKeyRef:
                             name: oca-wl-release-metadata
                             key: image
+                      # trivy downloads its vuln DB — writable cache as non-root
+                      - name: HOME
+                        value: /tmp
+                      - name: XDG_CACHE_HOME
+                        value: /tmp
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65534
+                      runAsGroup: 65534
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: ["ALL"]
+                      readOnlyRootFilesystem: true
+                    resources:
+                      requests:
+                        cpu: 100m
+                        memory: 256Mi
+                      limits:
+                        cpu: 500m
+                        memory: 512Mi
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
@@ -94,9 +142,13 @@ spec:
             template:
               spec:
                 restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
                 containers:
                   - name: policy
-                    image: alpine:3.20
+                    image: alpine:3.24
                     command: [sh, -c]
                     args:
                       - |
@@ -123,6 +175,21 @@ spec:
                       - name: meta
                         mountPath: /meta
                         readOnly: true
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65534
+                      runAsGroup: 65534
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                        drop: ["ALL"]
+                      readOnlyRootFilesystem: true
+                    resources:
+                      requests:
+                        cpu: 10m
+                        memory: 16Mi
+                      limits:
+                        cpu: 100m
+                        memory: 64Mi
                 volumes:
                   - name: meta
                     configMap:

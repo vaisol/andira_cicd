@@ -40,7 +40,7 @@ if [ ! -x /usr/local/bin/k3s ]; then
   echo "[bootstrap] installing k3s v1.37.2+k3s1"
   curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 sh -s - server \
     --disable servicelb \
-    --write-kubeconfig-mode 0644 \
+    --write-kubeconfig-mode 0600 \
     --kubelet-arg seccomp-default=true \
     --token "__K3S_TOKEN__"
 fi
@@ -72,11 +72,15 @@ kubectl get nodes
 
 # ── kubeseal (for encrypting secrets on the staging host) ──────────────
 if [ ! -x /usr/local/bin/kubeseal ]; then
+  case "$(uname -m)" in
+    aarch64|arm64) ASSET=kubeseal-0.41.2-linux-arm64.tar.gz ;;
+    *)             ASSET=kubeseal-0.41.2-linux-amd64.tar.gz ;;
+  esac
   cd /tmp
-  curl -sfLO https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/kubeseal-0.41.2-linux-amd64.tar.gz
-  tar xzf kubeseal-0.41.2-linux-amd64.tar.gz kubeseal
+  curl -sfLO "https://github.com/bitnami-labs/sealed-secrets/releases/download/v0.41.2/$ASSET"
+  tar xzf "$ASSET" kubeseal
   install -m 0755 kubeseal /usr/local/bin/kubeseal
-  rm -f kubeseal kubeseal-0.41.2-linux-amd64.tar.gz
+  rm -f kubeseal "$ASSET"
 fi
 
 # ── Argo CD (v3.6.3, CORE install — lightest footprint: no UI server, no
@@ -86,6 +90,9 @@ kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply --server-side --force-conflicts -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/core-install.yaml
 
 # core-install ships no AppProject; without `default` every app stays Unknown.
+# Scoped to the single GitOps repo + in-cluster destination: a compromised or
+# careless merge must not be able to deploy arbitrary cluster-scoped kinds
+# (no '*' whitelist — that is cluster-admin via GitOps).
 kubectl -n argocd apply -f - <<'EOF'
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -93,13 +100,24 @@ metadata:
   name: default
   namespace: argocd
 spec:
-  sourceRepos: ['*']
+  sourceRepos:
+    - https://github.com/vaisol/andira_cicd
   destinations:
     - namespace: '*'
-      server: '*'
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
-    - group: '*'
-      kind: '*'
+    - group: ''
+      kind: Namespace
+    - group: argoproj.io
+      kind: Rollout
+    - group: argoproj.io
+      kind: AnalysisTemplate
+    - group: argoproj.io
+      kind: AnalysisRun
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
 EOF
 kubectl -n argocd rollout status deployment/argocd-repo-server --timeout=300s
 kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
