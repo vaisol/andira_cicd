@@ -16,7 +16,9 @@ data:
       "http": {
         "address": "0.0.0.0",
         "port": "5000",
-        "timeouts": { "read": "300s", "write": "300s", "idle": "600s" }
+        "readTimeout": "300s",
+        "writeTimeout": "300s",
+        "shutdownTimeout": "30s"
       },
       "log": { "level": "info" }
     }
