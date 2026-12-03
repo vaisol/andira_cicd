@@ -264,7 +264,7 @@ jobs:
             -o StrictHostKeyChecking=accept-new \
             -o ExitOnForwardFailure=yes \
             -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-            -N -L 5000:127.0.0.1:5000 "ubuntu@$PROD_IP" &
+            -N -L 5000:127.0.0.1:5000 "ci-deploy@$PROD_IP" &
           TUNNEL_PID=$!
           trap 'kill "$TUNNEL_PID" 2>/dev/null || true; rm -f "$RUNNER_TEMP/ssh_key"' EXIT
           for i in $(seq 1 30); do
