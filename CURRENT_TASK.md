@@ -67,34 +67,37 @@
 
 ## Phase D — first release (end-to-end proof)
 
-- [ ] Cut `production` branch in oca_wl from the SESI-simplified state
-- [ ] Push `production` → CI matrix green → Nixpacks builds → Trivy → crane push (SSH tunnel) → bot PR auto-merges
-- [ ] Argo CD first sync: Postgres up → migration hook (wave 1) → Rollout Green on preview
-- [ ] Gates pass (smoke / image-scan / release-policy) → rollout PAUSES
-- [ ] Authorize: `./scripts/promote.sh` (review gates, type YES) → cutover
-- [ ] Verify public path: `curl -s https://DOMAIN/api/status` (+ tenant Host header)
+- [x] Cut `production` branch in oca_wl from the SESI-simplified state (workflow + Dockerfile.nginx + nixpacks.toml shipped)
+- [x] Push `production` → CI matrix green → Nixpacks builds → Trivy → crane push (SSH tunnel) → bot PR merges (direct merge; --auto GraphQL unreliable)
+- [x] Argo CD first sync: Postgres up → migration hook (wave 1) → Rollout live
+- [x] Prod LIVE: apex + wildcard 200 via Cloudflare, /api/status 200, /login 200 (release 9acd7c4 / d14a7c0)
+- [ ] Gates + PAUSE: Blue→Green promotion path not yet exercised (both releases produced identical digests → no Green RS). Next real change exercises it.
+- [ ] Authorize: `./scripts/promote.sh` (review gates, type YES) → cutover — pending a real change
+- [x] Verify public path: `curl -s https://onlinecertifiedagreement.com/api/status` → 200
 - [ ] Second release exercises the real Blue→Green swap + `./scripts/rollback.sh` drill
+
+Fixed on the way (deployed): CRD rollouts args schema (top-level args; per-template args absent in v1.10.2 schema), smoke-tests split preview/active, argo-rollouts controller `latest`→v1.10.2 pin, configMapGenerator `options.disableNameSuffixHash` (kustomize v5), SkipHealthCheck on the Rollout (paused rollouts hang Argo syncs), Zot `compat: docker2s2` + read/write timeouts + commit/dedupe + Recreate (hostPort), prod.env DATABASE_URL/VITE_API_URL re-seal, workflow hardening (SHA-pinned actions, digest-pinned Trivy, crane checksums, tunnel trap-cleanup, permissions+concurrency, workflow_dispatch), nginx base apk-upgrade, cloudflared --token-file 0444, non-root migrate/analysis Jobs, postgres NetworkPolicy, scoped AppProject, kubeconfig 0600/kubeseal arch in bootstrap.
 
 ## Phase E — day-2 hardening + go-live
 
 - [ ] Backup CronJob verified + one **restore drill** from the encrypted artifact
 - [ ] Readiness checklist: `docs/production-readiness-checklist.md` (all boxes)
-- [ ] DNS/Cloudflare cutover plan + rollback plan recorded
+- [ ] DNS/Cloudflare cutover for TENANT hostnames (`andira.`/`ptacelerasesi.` still route to staging!) + staging cloudflared/nginx teardown — awaiting user (see below)
 - [ ] Implement gap-analysis test suites (priority: backend G-2/G-5/G-6, then frontend) — `docs/test-coverage-and-gaps.md`
 - [ ] Optional CI gates: bundle-size budget, coverage threshold, Playwright E2E smoke (staging)
 - [ ] Optional upgrades (deliberately OFF for light prod): Argo CD web UI, Prometheus/Grafana, Harbor
 
-## Blocked on / awaiting user
+## Blocked on / awaiting user (host/external changes need your approval)
 
-| Item | Needed from user |
+| Item | What + why |
 |---|---|
-| Runner registration | runner token |
-| Branch protection | repo-admin PAT (or console) |
-| `gh` install | approval |
-| Prod bootstrap | instance IP + go-ahead |
-| GitHub pushes | approval |
-| Cloudflare tunnel | tunnel token |
-| SMTP/PIX/PQC values | provider credentials |
+| Tenant DNS cutover (CF dashboard) | Point `andira.` + `ptacelerasesi.` CNAMEs at the PROD tunnel (`41c471d7-aa34-41e9-b2a6-eb51d1ba7b24.cfargotunnel.com`). Today they still route to the STAGING tunnel (ae3f8911-…) and staging serves tenant traffic. |
+| Staging teardown | After DNS move: `systemctl disable --now cloudflared` on staging + bind staging nginx to 127.0.0.1 (latent origin bypass). |
+| Runner host hardening | Restrict sudoers to the 2 `sudo install` commands (today: NOPASSWD ALL = root for any workflow), harden the runner systemd unit (ProtectSystem/PrivateTmp/NoNewPrivileges), remove `~/.ssh/id_oca_cicd` from the runner host + close the standing 6443 tunnel. |
+| Prod node k3s upgrade | v1.37.2 bundle carries 1 CRIT + 24 HIGH (Rancher scan, 2026-12-01) — needs next patch release. |
+| Prod sshd hardening | `AllowTcpForwarding local` + `PermitOpen 127.0.0.1:5000` + restrict SSH_KEY in authorized_keys (no full shell). |
+| Zot auth | Enable bearer/basic auth on Zot (adds registry credentials to the push path + kubelet mirror). |
+| SMTP/PIX values | Optional: fill SMTP_* / PIX_* in prod.env + re-seal (email/PIX features stay off until then). |
 
 ## Decisions locked (context)
 
