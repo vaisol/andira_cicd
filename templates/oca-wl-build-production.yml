@@ -302,7 +302,7 @@ jobs:
           p = "gitops/apps/oca-wl/release-metadata.yaml"
           s = open(p).read()
           def setk(key, val):
-              nonlocal s
+              global s
               s = re.sub(r"^  " + key + r": .*$", "  " + key + ': "' + val + '"', s, flags=re.M)
           setk("image", "zot.addons.svc.cluster.local:5000/andira/oca-server@" + srv)
           setk("build_sha", sha)
