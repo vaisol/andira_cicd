@@ -18,15 +18,17 @@ resources:
   - ingress.yaml
 configMapGenerator:
   - name: oca-wl-migrations
-    disableNameSuffixHash: true
     files:
       - sql/01-init-db.sql
       - sql/02-seed-tenants.sh
       - sql/03-create-app-role.sh
+    options:
+      disableNameSuffixHash: true
   - name: oca-wl-nginx-conf
-    disableNameSuffixHash: true
     files:
       - nginx.conf
+    options:
+      disableNameSuffixHash: true
 images:
   - name: zot.addons.svc.cluster.local:5000/andira/oca-server
     digest: sha256:781d1a696a9f938ac4b6b88efbb49946ddfd1e880157dc88a2a23fe417b75ae4
