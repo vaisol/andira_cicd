@@ -19,6 +19,10 @@ metadata:
   namespace: oca-wl
   annotations:
     argocd.argoproj.io/sync-wave: "2"
+    # A paused Blue-Green rollout never reports "healthy" to Argo (it waits
+    # for human promotion); without this the sync hangs forever and later
+    # waves (ingress) plus FUTURE syncs (new digest PRs) never apply.
+    argocd.argoproj.io/sync-options: SkipHealthCheck=true
 spec:
   replicas: 2
   revisionHistoryLimit: 2
