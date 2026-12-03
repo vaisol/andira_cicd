@@ -56,6 +56,10 @@ metadata:
   name: zot
   namespace: addons
 spec:
+  # hostNetwork + hostPort 5000 can only bind once on the node — RollingUpdate
+  # would deadlock (surge pod unschedulable, old pod kept). Recreate it.
+  strategy:
+    type: Recreate
   replicas: 1
   selector:
     matchLabels:
