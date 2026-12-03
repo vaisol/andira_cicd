@@ -89,14 +89,12 @@ Fixed on the way (deployed): CRD rollouts args schema (top-level args; per-templ
 
 ## Blocked on / awaiting user (host/external changes need your approval)
 
-| Item | What + why |
+| Item | Status |
 |---|---|
-| Tenant DNS cutover (CF dashboard) | Point `andira.` + `ptacelerasesi.` CNAMEs at the PROD tunnel (`41c471d7-aa34-41e9-b2a6-eb51d1ba7b24.cfargotunnel.com`). Today they still route to the STAGING tunnel (ae3f8911-…) and staging serves tenant traffic. |
-| Staging teardown | After DNS move: `systemctl disable --now cloudflared` on staging + bind staging nginx to 127.0.0.1 (latent origin bypass). |
-| Runner host hardening | Restrict sudoers to the 2 `sudo install` commands (today: NOPASSWD ALL = root for any workflow), harden the runner systemd unit (ProtectSystem/PrivateTmp/NoNewPrivileges), remove `~/.ssh/id_oca_cicd` from the runner host + close the standing 6443 tunnel. |
-| Prod node k3s upgrade | v1.37.2 bundle carries 1 CRIT + 24 HIGH (Rancher scan, 2026-12-01) — needs next patch release. |
-| Prod sshd hardening | `AllowTcpForwarding local` + `PermitOpen 127.0.0.1:5000` + restrict SSH_KEY in authorized_keys (no full shell). |
-| Zot auth | Enable bearer/basic auth on Zot (adds registry credentials to the push path + kubelet mirror). |
+| Tenant DNS cutover (CF dashboard) | **HELD** — partners are testing staging; `andira.`/`ptacelerasesi.` keep routing to the staging tunnel until they finish. Revisit after partner testing window closes. |
+| Staging teardown | **HELD** (same reason) — do NOT disable staging cloudflared/nginx yet. Staging must remain fully functional for partners. |
+| Runner host: remove `~/.ssh/id_oca_cicd` | **DEFERRED** — explained consequences; deployment does NOT need it (CI uses the SSH_KEY secret). Decision pending. |
+| Runner host: sudoers restriction + systemd hardening | pending approval |
 | SMTP/PIX values | Optional: fill SMTP_* / PIX_* in prod.env + re-seal (email/PIX features stay off until then). |
 
 ## Decisions locked (context)
