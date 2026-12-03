@@ -18,11 +18,13 @@ resources:
   - ingress.yaml
 configMapGenerator:
   - name: oca-wl-migrations
+    disableNameSuffixHash: true
     files:
       - sql/01-init-db.sql
       - sql/02-seed-tenants.sh
       - sql/03-create-app-role.sh
   - name: oca-wl-nginx-conf
+    disableNameSuffixHash: true
     files:
       - nginx.conf
 images:
