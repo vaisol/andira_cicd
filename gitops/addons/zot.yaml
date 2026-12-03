@@ -13,7 +13,11 @@ data:
   config.json: |
     {
       "storage": { "rootDirectory": "/var/lib/zot" },
-      "http": { "address": "0.0.0.0", "port": "5000" },
+      "http": {
+        "address": "0.0.0.0",
+        "port": "5000",
+        "timeouts": { "read": "300s", "write": "300s", "idle": "600s" }
+      },
       "log": { "level": "info" }
     }
 ---
