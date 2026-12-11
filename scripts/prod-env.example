@@ -25,11 +25,14 @@ ADMIN_PASSWORD=                                 # seeded tenant admin
 # ── Public URLs / email ─────────────────────────────────
 CLIENT_URL=https://oca.example.com
 EMAIL_FROM_ADDRESS=no-reply@oca.example.com
+# OCI Email Delivery (sa-saopaulo-1): port 587 STARTTLS or 465 implicit TLS.
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=
 SMTP_PASSWORD=
+# Master outbound-email kill-switch. Set true once SMTP is verified.
+EMAIL_DISTRIBUTION_ENABLED=false
 
 # ── Payments ────────────────────────────────────────────
 STRIPE_SECRET_KEY=
