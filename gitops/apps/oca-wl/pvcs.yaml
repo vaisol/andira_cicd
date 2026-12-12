@@ -26,7 +26,7 @@ metadata:
   namespace: oca-wl
   annotations:
     argocd.argoproj.io/sync-wave: "1"
-    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-options: Prune=false,SkipHealthCheck=true
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: local-path
@@ -42,7 +42,7 @@ metadata:
   namespace: oca-wl
   annotations:
     argocd.argoproj.io/sync-wave: "1"
-    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/sync-options: Prune=false,SkipHealthCheck=true
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: local-path
