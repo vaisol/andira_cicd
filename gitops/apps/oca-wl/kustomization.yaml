@@ -38,4 +38,4 @@ images:
   - name: zot.addons.svc.cluster.local:5000/andira/oca-nginx
     digest: sha256:ccb2f136980f42b8571df256c25a972c25f9ba531429c4abbfb6eeb131516d9b
   - name: zot.addons.svc.cluster.local:5000/andira/oca-clamav
-    digest: sha256:ae68d9a8ecdf0984e50b215fe72f768aff0982d1a001aa44fe289350ecac3393
+    digest: sha256:16da7264265418670bb413a2d13810f9f93ae705449e9bbd6974fdf21df0d89a
