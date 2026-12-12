@@ -34,7 +34,7 @@ configMapGenerator:
       disableNameSuffixHash: true
 images:
   - name: zot.addons.svc.cluster.local:5000/andira/oca-server
-    digest: sha256:48ae5190a21c5686cb208a0fe912805a57c666a700d6d31cf10451aa9354d4e6
+    digest: sha256:c5e61a0eb04be61a31d76448287d5ff4a8a46dec52938a0f373c5e503c6363ec
   - name: zot.addons.svc.cluster.local:5000/andira/oca-nginx
     digest: sha256:ccb2f136980f42b8571df256c25a972c25f9ba531429c4abbfb6eeb131516d9b
   - name: zot.addons.svc.cluster.local:5000/andira/oca-clamav
