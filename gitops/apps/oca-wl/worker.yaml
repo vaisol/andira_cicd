@@ -1,0 +1,105 @@
+# Async finalisation worker — consumes contract-finalize from RabbitMQ,
+# stitches the signed PDF (attachments merged) into local storage, and runs
+# the email-outbox sender loop. Same image as the API server (dist/worker).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oca-wl-worker
+  namespace: oca-wl
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: oca-wl-worker
+  template:
+    metadata:
+      labels:
+        app: oca-wl-worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: zot.addons.svc.cluster.local:5000/andira/oca-server
+          imagePullPolicy: IfNotPresent
+          command: ["node", "dist/worker/index.js"]
+          workingDir: /app
+          ports:
+            - containerPort: 9090
+              name: health
+          envFrom:
+            - secretRef:
+                name: oca-wl-secrets
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: WORKER_ROLE
+              value: all
+            - name: OBJECT_STORAGE
+              value: local
+            - name: QUEUE_ENABLED
+              value: "true"
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_SSL
+              value: "false"
+            - name: PDF_SERVICE
+              value: local
+            - name: LOCAL_ASSETS_DIR
+              value: /data
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=512
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: oca-wl-secrets
+                  key: RABBITMQ_URL
+          volumeMounts:
+            - name: oca-data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9090
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9090
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: oca-data
+          persistentVolumeClaim:
+            claimName: oca-wl-data
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
