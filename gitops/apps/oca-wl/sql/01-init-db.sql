@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS totp_backup_codes (
 );
 CREATE INDEX IF NOT EXISTS idx_totp_backup_user ON totp_backup_codes(user_id);
 
+-- tenant_storage_accounts (public, shared): per-tenant storage credentials.
+-- access_key/secret_key are PQC-encrypted at rest and never logged.
+CREATE TABLE IF NOT EXISTS tenant_storage_accounts (
+    id SERIAL PRIMARY KEY,
+    tenant_slug TEXT NOT NULL UNIQUE,
+    bucket_name TEXT NOT NULL,
+    access_key TEXT NOT NULL,
+    secret_key TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 -- Create personal_data table (depends on users)
 CREATE TABLE IF NOT EXISTS personal_data (
     id SERIAL PRIMARY KEY,
@@ -187,6 +199,55 @@ CREATE TABLE IF NOT EXISTS contracts (
 
 -- Add comment to explain the purpose of the audit_hash column
 COMMENT ON COLUMN contracts.audit_hash IS 'SHA-256 hash of contract body + creator signature + second party signature for auditing purposes';
+
+-- Create contract_attachments table (depends on contracts)
+CREATE TABLE IF NOT EXISTS contract_attachments (
+    id SERIAL PRIMARY KEY,
+    contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+    original_name VARCHAR(255) NOT NULL,
+    storage_key TEXT NOT NULL,
+    mime_type VARCHAR(64) NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    sha256 VARCHAR(64) NOT NULL,
+    page_count INTEGER NOT NULL,
+    sort_order INTEGER NOT NULL,
+    scan_status VARCHAR(16) NOT NULL DEFAULT 'clean',
+    scan_engine VARCHAR(32) NOT NULL,
+    scanned_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_contract_attachments_contract ON contract_attachments(contract_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_attachments_order ON contract_attachments(contract_id, sort_order);
+
+-- contract_audit_events (per-tenant, immutable audit trail). The app role gets
+-- INSERT + SELECT only; UPDATE/DELETE are revoked in onprem/03-create-app-role.sh.
+-- recipient_hash is a SHA-256 of the recipient email — the email itself is
+-- never stored.
+CREATE TABLE IF NOT EXISTS contract_audit_events (
+    id SERIAL PRIMARY KEY,
+    contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+    event_type TEXT NOT NULL,
+    recipient_hash TEXT,
+    actor_ip TEXT,
+    payload JSONB,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_contract_audit_events_contract ON contract_audit_events(contract_id);
+
+-- email_outbox (per-tenant, durable): reliable email delivery with retries.
+CREATE TABLE IF NOT EXISTS email_outbox (
+    id SERIAL PRIMARY KEY,
+    tenant_slug TEXT NOT NULL,
+    to_hash TEXT NOT NULL,
+    template TEXT NOT NULL,
+    params JSONB NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_error TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_email_outbox_status_next ON email_outbox(status, next_attempt_at);
 
 -- Add contract_id to signatures after contracts table exists
 ALTER TABLE signatures ADD COLUMN IF NOT EXISTS contract_id INTEGER REFERENCES contracts(id) ON DELETE CASCADE;
@@ -474,6 +535,17 @@ BEGIN
         EXECUTE format('ALTER TABLE %I.contracts ADD COLUMN IF NOT EXISTS creator_role TEXT NOT NULL DEFAULT ''contratante''', t.slug);
         EXECUTE format('DROP TRIGGER IF EXISTS update_contracts_updated_at ON %I.contracts', t.slug);
         EXECUTE format('CREATE TRIGGER update_contracts_updated_at BEFORE UPDATE ON %I.contracts FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()', t.slug);
+
+        -- Clone contract_attachments table (per-tenant isolation)
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.contract_attachments (LIKE public.contract_attachments INCLUDING ALL)', t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_contract_attachments_contract ON %I.contract_attachments(contract_id)', t.slug);
+        EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_attachments_order ON %I.contract_attachments(contract_id, sort_order)', t.slug);
+
+        -- Clone contract_audit_events + email_outbox (async pipeline)
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.contract_audit_events (LIKE public.contract_audit_events INCLUDING ALL)', t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_contract_audit_events_contract ON %I.contract_audit_events(contract_id)', t.slug);
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.email_outbox (LIKE public.email_outbox INCLUDING ALL)', t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_email_outbox_status_next ON %I.email_outbox(status, next_attempt_at)', t.slug);
 
         -- Clone signatures table
         EXECUTE format('CREATE TABLE IF NOT EXISTS %I.signatures (LIKE public.signatures INCLUDING ALL)', t.slug);

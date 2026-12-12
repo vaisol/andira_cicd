@@ -109,6 +109,49 @@ BEGIN
         EXECUTE format('DROP TRIGGER IF EXISTS update_contracts_updated_at ON %I.contracts', t.slug);
         EXECUTE format('CREATE TRIGGER update_contracts_updated_at BEFORE UPDATE ON %I.contracts FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()', t.slug);
 
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.contract_attachments (
+          id SERIAL PRIMARY KEY,
+          contract_id INTEGER NOT NULL REFERENCES %I.contracts(id) ON DELETE CASCADE,
+          original_name VARCHAR(255) NOT NULL,
+          storage_key TEXT NOT NULL,
+          mime_type VARCHAR(64) NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          sha256 VARCHAR(64) NOT NULL,
+          page_count INTEGER NOT NULL,
+          sort_order INTEGER NOT NULL,
+          scan_status VARCHAR(16) NOT NULL DEFAULT ''clean'',
+          scan_engine VARCHAR(32) NOT NULL,
+          scanned_at TIMESTAMP,
+          created_at TIMESTAMP NOT NULL DEFAULT NOW()
+        )', t.slug, t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_contract_attachments_contract ON %I.contract_attachments(contract_id)', t.slug);
+        EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS uq_contract_attachments_order ON %I.contract_attachments(contract_id, sort_order)', t.slug);
+
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.contract_audit_events (
+          id SERIAL PRIMARY KEY,
+          contract_id INTEGER NOT NULL REFERENCES %I.contracts(id) ON DELETE CASCADE,
+          event_type TEXT NOT NULL,
+          recipient_hash TEXT,
+          actor_ip TEXT,
+          payload JSONB,
+          created_at TIMESTAMP NOT NULL DEFAULT NOW()
+        )', t.slug, t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_contract_audit_events_contract ON %I.contract_audit_events(contract_id)', t.slug);
+
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.email_outbox (
+          id SERIAL PRIMARY KEY,
+          tenant_slug TEXT NOT NULL,
+          to_hash TEXT NOT NULL,
+          template TEXT NOT NULL,
+          params JSONB NOT NULL,
+          status TEXT NOT NULL DEFAULT ''pending'',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_attempt_at TIMESTAMP NOT NULL DEFAULT NOW(),
+          last_error TEXT,
+          created_at TIMESTAMP NOT NULL DEFAULT NOW()
+        )', t.slug);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS idx_email_outbox_status_next ON %I.email_outbox(status, next_attempt_at)', t.slug);
+
         EXECUTE format('CREATE TABLE IF NOT EXISTS %I.signatures (LIKE public.signatures INCLUDING ALL)', t.slug);
         EXECUTE format('DROP TRIGGER IF EXISTS update_signatures_updated_at ON %I.signatures', t.slug);
         EXECUTE format('CREATE TRIGGER update_signatures_updated_at BEFORE UPDATE ON %I.signatures FOR EACH ROW EXECUTE FUNCTION update_updated_at_column()', t.slug);
@@ -145,6 +188,21 @@ BEGIN
     END LOOP;
 END $$;
 CLONE
+
+    # tenant_storage_accounts is shared (public schema), not per-tenant:
+    # one storage account per tenant_slug. Cloned/kept in sync with
+    # init-db.sql so pre-existing volumes get it on the next deploy.
+    cat <<'SQL'
+CREATE TABLE IF NOT EXISTS public.tenant_storage_accounts (
+    id SERIAL PRIMARY KEY,
+    tenant_slug TEXT NOT NULL UNIQUE,
+    bucket_name TEXT NOT NULL,
+    access_key TEXT NOT NULL,
+    secret_key TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+SQL
 
     # Least-privilege app role: USAGE on every active tenant schema. Guarded by
     # a pg_roles check because on FIRST boot this script runs before
