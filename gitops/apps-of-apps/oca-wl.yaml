@@ -16,6 +16,9 @@ spec:
     server: https://kubernetes.default.svc
     namespace: oca-wl
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
   ignoreDifferences:
