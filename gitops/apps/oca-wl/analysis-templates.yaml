@@ -155,6 +155,7 @@ spec:
                 securityContext:
                   seccompProfile:
                     type: RuntimeDefault
+                  fsGroup: 65534
                 containers:
                   - name: trivy
                     # digest-pinned: tag re-pointing was the vector of the
@@ -188,6 +189,9 @@ spec:
                         value: /tmp
                       - name: XDG_CACHE_HOME
                         value: /tmp
+                    volumeMounts:
+                      - name: tmp
+                        mountPath: /tmp
                     securityContext:
                       runAsNonRoot: true
                       runAsUser: 65534
@@ -203,6 +207,10 @@ spec:
                       limits:
                         cpu: 500m
                         memory: 512Mi
+                volumes:
+                  - name: tmp
+                    emptyDir:
+                      sizeLimit: 1Gi
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
