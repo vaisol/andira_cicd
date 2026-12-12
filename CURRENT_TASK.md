@@ -125,3 +125,24 @@ Fixed on the way (deployed): CRD rollouts args schema (top-level args; per-templ
 - Access = SSH-only (key location kept out-of-band, local runbook only); kube API + registry
   push ride tunnels; no inbound ports beyond 22
 - Tests = full matrix blocks release; 27 backend / 61 frontend / 20 E2E new cases scoped
+
+## STATUS (2026-12-11) — CSP header + OCI email runbook — NOT deployed
+
+- **CSP** added to `gitops/apps/oca-wl/nginx.conf` (server block + hashed-asset and
+  `/clients/` locations, which reset inherited `add_header`):
+  `default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.stripe.com; font-src 'self'; frame-src 'self' https://js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`
+  Stripe-safe on purpose: the SPA meta CSP already allows Stripe.js/Elements and React
+  inline styles; a stricter header would be intersected with it and break checkout.
+- Verified with `nginx:1.28-alpine`: `nginx -t` OK; a throwaway container returned the
+  header on `/`, `/assets/x.js`, `/clients/acme/logo.png`.
+- **Deploy caveat:** the ConfigMap is mounted with `subPath`, so Argo sync alone does not
+  update the running nginx. After push: `kubectl -n oca-wl rollout restart rollout/oca-wl`
+  then `./scripts/promote.sh` (autoPromotion is false). Not done here.
+- **OCI Email Delivery runbook** (`docs/oci-email-delivery.md`): SPF
+  `v=spf1 include:rp.oracleemaildelivery.com ~all`, DMARC quarantine, OCI-generated DKIM
+  CNAME, approved sender, SMTP creds, sealed-secret steps. Manual: MCP defaults to
+  `ap-sydney-1` with no compartment; DKIM targets/passwords are account-generated.
+- `scripts/prod-env.example` gained `EMAIL_DISTRIBUTION_ENABLED`.
+- OCA parity (same CSP) done in the `oca_wl` worktree with a new
+  `server/__tests__/nginx-csp.test.ts`; not pushed/merged.
+- **Not pushed** (repo policy) — operator pushes `main` to trigger Argo.
