@@ -85,6 +85,16 @@ BEGIN
             EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', t.slug, '${APP_DB_USER}');
             EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I', t.slug, '${APP_DB_USER}');
             EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', t.slug, '${APP_DB_USER}');
+            -- Per-table grants below use unqualified names, so point the
+            -- search_path at this tenant's schema first.
+            EXECUTE format('SET search_path TO %I, public', t.slug);
+            -- contract_audit_events is an immutable audit trail: the app role
+            -- gets INSERT + SELECT only, and UPDATE/DELETE are revoked at the
+            -- DB layer (enforced here, not in application code).
+            EXECUTE format('GRANT INSERT, SELECT ON contract_audit_events TO oca_app');
+            EXECUTE format('REVOKE UPDATE, DELETE ON contract_audit_events FROM oca_app');
+            -- email_outbox is the durable outbox: full DML for the dispatcher.
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON email_outbox TO oca_app');
         END IF;
     END LOOP;
 END \$\$;
