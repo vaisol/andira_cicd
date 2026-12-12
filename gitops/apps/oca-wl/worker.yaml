@@ -45,6 +45,8 @@ spec:
               value: "8081"
             - name: WORKER_ROLE
               value: all
+            - name: WORKER_HEALTH_HOST
+              value: 0.0.0.0
             - name: OBJECT_STORAGE
               value: local
             - name: QUEUE_ENABLED
