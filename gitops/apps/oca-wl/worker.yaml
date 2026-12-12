@@ -7,7 +7,7 @@ metadata:
   name: oca-wl-worker
   namespace: oca-wl
   annotations:
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   replicas: 1
   revisionHistoryLimit: 2
