@@ -229,14 +229,14 @@ spec:
                     args:
                       - |
                         set -e
-                        m=/meta/release-metadata.yaml
-                        image=$(awk '/^image:/{print $2}' "$m")
-                        sha=$(awk '/^build_sha:/{print $2}' "$m")
-                        approved=$(awk '/^release_approved:/{print $2}' "$m")
-                        gv=$(awk '/^guardrail_policy_version:/{print $2}' "$m")
-                        mgv=$(awk '/^min_guardrail_policy_version:/{print $2}' "$m")
-                        sv=$(awk '/^sandbox_profile_version:/{print $2}' "$m")
-                        msv=$(awk '/^min_sandbox_profile_version:/{print $2}' "$m")
+                        # ConfigMap volumes expose each key as a file under /meta.
+                        image=$(cat /meta/image)
+                        sha=$(cat /meta/build_sha)
+                        approved=$(cat /meta/release_approved)
+                        gv=$(cat /meta/guardrail_policy_version)
+                        mgv=$(cat /meta/min_guardrail_policy_version)
+                        sv=$(cat /meta/sandbox_profile_version)
+                        msv=$(cat /meta/min_sandbox_profile_version)
                         echo "image=$image sha=$sha approved=$approved guardrail=$gv(min $mgv) sandbox=$sv(min $msv)"
                         [ "$sha" != "0000000000000000000000000000000000000000" ] || { echo "FAIL: build_sha unset"; exit 1; }
                         [ "$approved" = "true" ] || { echo "FAIL: release not approved (branch protection review is the human gate)"; exit 1; }
