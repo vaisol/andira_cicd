@@ -9,9 +9,9 @@ metadata:
   namespace: oca-wl
 data:
   hostname: "onlinecertifiedagreement.com"
-  image: "zot.addons.svc.cluster.local:5000/andira/oca-server@sha256:6e41b8e7a268086035bd9ef285039a5314f8205a656b6ea1e1571abd8ade63f5"
-  build_sha: "7a47cf080d9cc21de8298292f1b92d13db7a3544"
-  built_at: "2026-12-12T12:37:16Z"
+  image: "zot.addons.svc.cluster.local:5000/andira/oca-server@sha256:48ae5190a21c5686cb208a0fe912805a57c666a700d6d31cf10451aa9354d4e6"
+  build_sha: "e214142"
+  built_at: "2026-12-12T13:52:18Z"
   builder: "local-fallback"
   release_approved: "true"
   guardrail_policy_version: "1"
